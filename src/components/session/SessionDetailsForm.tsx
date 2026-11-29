@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type Dispatch, type SetStateAction } from "react";
+import { useId, useMemo, type Dispatch, type SetStateAction } from "react";
 import type { SessionDetails } from "@/lib/sessionDetails";
 import { emptySessionDetails, localDateTime, parseSessionDetails, SessionDetailsError, utcDateTime } from "@/lib/sessionDetails";
 import styles from "./SessionSharing.module.css";
@@ -39,14 +39,17 @@ export function sessionDetailsFromDraft(draft: SessionDetailsDraft, courtNumbers
   }, courtNumbers);
 }
 
-export function SessionDetailsForm({ value, onChange, courtNumbers = [], collapsible = true }: {
+export function SessionDetailsForm({ value, onChange, courtNumbers = [], collapsible = true, showTimeZone = true }: {
   value: SessionDetailsDraft;
   onChange: Dispatch<SetStateAction<SessionDetailsDraft>>;
   courtNumbers?: number[];
   collapsible?: boolean;
+  showTimeZone?: boolean;
 }) {
   const id = useId();
-  const [timeZones] = useState(() => Array.from(new Set(["Asia/Kuala_Lumpur", "UTC", ...Intl.supportedValuesOf("timeZone")])).sort());
+  const timeZones = useMemo(() => showTimeZone
+    ? Array.from(new Set(["Asia/Kuala_Lumpur", "UTC", ...Intl.supportedValuesOf("timeZone")])).sort()
+    : [], [showTimeZone]);
   function field(key: keyof Pick<SessionDetailsDraft, "venue" | "venueMapUrl" | "startsAt" | "durationHours" | "fee" | "notes" | "timeZone">, text: string) {
     onChange(current => ({ ...current, [key]: text }));
   }
@@ -64,7 +67,7 @@ export function SessionDetailsForm({ value, onChange, courtNumbers = [], collaps
     </fieldset>}
     <label className={styles.field}>Starts<input type="datetime-local" value={value.startsAt ?? ""} onChange={e => field("startsAt", e.target.value)} /></label>
     <label className={styles.field}>Duration (hours)<input type="number" inputMode="decimal" min="0" step="any" value={value.durationHours} onChange={e => field("durationHours", e.target.value)} /></label>
-    <label className={styles.field}>Time zone<select value={value.timeZone} onChange={e => field("timeZone", e.target.value)}>{timeZones.map(zone => <option value={zone} key={zone}>{zone.replaceAll("_", " ")}</option>)}</select></label>
+    {showTimeZone && <label className={styles.field}>Time zone<select value={value.timeZone} onChange={e => field("timeZone", e.target.value)}>{timeZones.map(zone => <option value={zone} key={zone}>{zone.replaceAll("_", " ")}</option>)}</select></label>}
     <label className={styles.field}>Fee<input value={value.fee ?? ""} maxLength={160} onChange={e => field("fee", e.target.value)} placeholder="e.g. RM20 per person" /></label>
     <label className={styles.field}>Notes<textarea rows={3} value={value.notes ?? ""} maxLength={2000} onChange={e => field("notes", e.target.value)} /></label>
   </div>;

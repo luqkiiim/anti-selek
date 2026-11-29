@@ -198,7 +198,7 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
           <Toggle title="Prepare the next game" hint="Automatically keep the next match queued." checked={autoQueue} onChange={setAutoQueue} />
 
         </div></details>}
-        <SessionDetailsForm value={details} onChange={setDetails} courtNumbers={Array.from({ length: courts }, (_, index) => index + 1)} />
+        <SessionDetailsForm value={details} onChange={setDetails} courtNumbers={Array.from({ length: courts }, (_, index) => index + 1)} showTimeZone={false} />
       </fieldset>
       <div className="setup-submit"><ErrorText error={rosterError ? "" : action.error} /><button className="primary full" type="submit" disabled={action.busy}>{action.busy ? "Preparing…" : "Prepare session"}<CaretRight size={18} /></button></div>
     </form>

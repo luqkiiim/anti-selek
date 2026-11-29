@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectCurrentUi } from "./current-ui";
 import { hostClubId, signInAsAdmin } from "./helpers";
 
 const selectedLocation = { venue: "Community Badminton Hall", venueMapUrl: "https://www.google.com/maps/search/?api=1&query=3.107%2C101.6" };
@@ -6,8 +7,12 @@ test("expanded session details keep every input within the setup form", async ({
   await page.setViewportSize({ width: 320, height: 844 });
   await signInAsAdmin(page);
   await page.goto(`/club/${hostClubId}?tab=setup`);
+  await expectCurrentUi(page);
+  await expect(page).toHaveURL(`/club/${hostClubId}?tab=setup`);
+  await expect(page.getByRole("region", { name: "Session setup", exact: true })).toBeVisible();
   const details = page.locator(".session-setup details").filter({ has: page.locator("summary", { hasText: /^Session details$/ }) });
   await details.locator("summary").click();
+  await expect(details.getByRole("combobox", { name: "Time zone", exact: true })).toHaveCount(0);
   await page.getByRole("textbox", { name: "Location", exact: true }).fill(selectedLocation.venue);
   await page.getByLabel("Map link", { exact: true }).fill(selectedLocation.venueMapUrl);
   await page.getByLabel("Court 1 label", { exact: true }).fill("Court 5");

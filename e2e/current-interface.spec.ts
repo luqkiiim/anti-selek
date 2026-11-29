@@ -1,5 +1,48 @@
 import { expect, test, type Page } from "@playwright/test";
+import { PrismaClient } from "@prisma/client";
+import { expectCurrentUi } from "./current-ui";
+import { e2eDatabaseUrl } from "./env";
 import { hostClubId, signInAsAdmin } from "./helpers";
+
+test("Back from a past session returns to the club’s Sessions tab", async ({ page }) => {
+  const db = new PrismaClient({ datasources: { db: { url: e2eDatabaseUrl } } });
+  const code = "PAST-SESSION-BACK";
+  const name = "Past session for Back navigation";
+  const sessionsUrl = `/club/${hostClubId}?tab=sessions`;
+  const sessionUrl = `/session/${code}?tab=courts`;
+  try {
+    await db.session.create({ data: { code, name, clubId: hostClubId, status: "COMPLETED", endedAt: new Date() } });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAsAdmin(page);
+    await page.goto("/?chooser=1");
+    await page.getByRole("button", { name: /^E2E Host Club/ }).click();
+    await expectCurrentUi(page, "club");
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Sessions", exact: true }).click();
+    await expect(page).toHaveURL(sessionsUrl);
+
+    const pastSession = page.getByRole("region", { name: "Past sessions" }).getByRole("button", { name: new RegExp(name) });
+    await pastSession.click();
+    await expect(page).toHaveURL(sessionUrl);
+    await expectCurrentUi(page);
+    const header = page.getByRole("banner").filter({ hasText: name });
+    await header.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(sessionsUrl);
+    await expect(pastSession).toBeVisible();
+
+    await page.goForward();
+    await expect(page).toHaveURL(sessionUrl);
+    await page.goBack();
+    await expect(page).toHaveURL(sessionsUrl);
+
+    await page.goto(sessionUrl);
+    await header.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(sessionsUrl);
+    await expect(pastSession).toBeVisible();
+  } finally {
+    await db.session.deleteMany({ where: { code } });
+    await db.$disconnect();
+  }
+});
 
 async function capture(page: Page, name: string, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -92,8 +135,6 @@ test("old practice bookmarks open regular screens and keep existing data", async
 
 test("guest, archived, and unscoped profiles use current screens", async ({ page }) => {
   test.setTimeout(120_000);
-  const { PrismaClient } = await import("@prisma/client");
-  const { e2eDatabaseUrl } = await import("./env");
   const db = new PrismaClient({ datasources: { db: { url: e2eDatabaseUrl } } });
   const guestId = "current-interface-guest", code = "CURRENT-UI-HISTORY";
   try {

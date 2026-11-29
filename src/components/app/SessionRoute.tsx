@@ -23,7 +23,8 @@ export default function SessionRoute({ historyView = false }: { historyView?: bo
   const globalIds = params.getAll("clubId");
   const globalClubId = isGlobal ? globalIds[0] : undefined;
   const [session, setSession] = useState<SessionData | null>(null);
-  const fallback = session?.clubId ? clubHref(session.clubId, "sessions", !!globalClubId) : "/";
+  const clubId = globalClubId ?? session?.clubId;
+  const fallback = clubId ? clubHref(clubId, "sessions", isGlobal) : "/";
   useEffect(() => {
     if (status === "unauthenticated") router.replace(withCallbackUrl("/signin", href));
   }, [status, router, href]);
@@ -39,7 +40,7 @@ export default function SessionRoute({ historyView = false }: { historyView?: bo
     onSessionData={setSession}
     onOpenProfile={openMember}
     onHistory={() => navigateApp(router, `/session/${encodeURIComponent(code)}/history${globalClubId ? `?view=global&clubId=${encodeURIComponent(globalClubId)}` : ""}`)}
-    onBack={() => navigateApp(router, "/", true)}
+    onBack={() => backInApp(router, fallback)}
     onEnded={async () => {}}
     onDeleted={async () => navigateApp(router, fallback, true)}
   />}{member && <ProfileOverlay playerId={member} clubId={params.get("profileClubId") ?? ""} globalView={!!globalClubId} onBack={() => backInApp(router, changeAppQuery(href, { member: null, profileClubId: null }))} onOpenMember={openMember} />}</AppShell>;
