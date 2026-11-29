@@ -16,6 +16,7 @@ import {
   MatchStatus,
   PartnerPreference,
   PlayerGender,
+  SessionMatchmakingStyle,
   SessionMode,
   SessionCrossoverFrequency,
   SessionStatus,
@@ -284,6 +285,32 @@ afterAll(async () => {
 });
 
 describe("create real session route integration", () => {
+  it("blocks playable copies of Level Match and keeps completed result copies available", async () => {
+    const prefix = `retired-${randomUUID().slice(0, 8)}`;
+    const { clubId } = await createClubAdmin(prefix);
+    await createPlayers(prefix, clubId, ["p1", "p2", "p3", "p4"]);
+    const { sessionId, code } = await createTestSessionWithMatch(prefix, clubId);
+    await prisma.session.update({
+      where: { id: sessionId },
+      data: { type: SessionType.RACE, matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH },
+    });
+
+    expect((await postCreateReal(code)).status).toBe(400);
+    expect((await postCreateReal(code, { includeResults: true })).status).toBe(400);
+    expect(await prisma.session.count({ where: { sourceSessionId: sessionId } })).toBe(0);
+
+    await prisma.session.update({ where: { id: sessionId }, data: { status: SessionStatus.COMPLETED } });
+    expect((await postCreateReal(code)).status).toBe(400);
+    const archive = await postCreateReal(code, { includeResults: true });
+    expect(archive.status).toBe(200);
+    expect(await archive.json()).toMatchObject({
+      status: SessionStatus.COMPLETED,
+      type: SessionType.RACE,
+      matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH,
+      sourceSessionId: sessionId,
+    });
+  });
+
   it("keeps setup-only copies free of test results by default", async () => {
     const prefix = `setup-${randomUUID().slice(0, 8)}`;
     const { clubId } = await createClubAdmin(prefix);

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppReady } from "@/components/app/AppStartup";
-import { CaretRight, Check, Minus, Plus, MagnifyingGlass, Shuffle, Scales, ChartBar, UsersThree, Trash, X } from "@phosphor-icons/react";
+import { CaretRight, Check, Minus, Plus, MagnifyingGlass, Shuffle, Scales, UsersThree, Trash, X } from "@phosphor-icons/react";
 import type { ClubPageMember } from "@/components/club/clubTypes";
 import { MixedSide } from "@/types/enums";
 import { Avatar, Sheet, ErrorText } from "./Primitives";
@@ -17,8 +17,7 @@ type Guest = { id: string; name: string; initialElo: number; gender: Gender; mix
 const formats = [
   { id: "BALANCED", name: "Balanced", description: "More variety, while keeping teams balanced.", icon: Scales },
   { id: "SOCIAL", name: "Social", description: "Prioritize playing with different people.", icon: Shuffle },
-  { id: "LEVEL_MATCH", name: "Level match", description: "Bring players of similar ability together.", icon: ChartBar },
-  { id: "CLUB_PLAY", name: "Club Play", description: "Play mostly with others near your skill level, with fair turns and a healthy mix of doubles.", icon: UsersThree },
+  { id: "CLUB_PLAY", name: "Club Play", description: "Play near your level and mix up who you play with.", icon: UsersThree },
 ] as const;
 
 function Toggle({ title, hint, checked, onChange }: { title: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {

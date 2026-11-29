@@ -258,7 +258,7 @@ describe("parseCreateSessionRequest", () => {
     ).toThrowError(new SessionRouteError("Invalid tournament mode", 400));
   });
 
-  it("normalizes legacy social mix, ladder, and race session types", () => {
+  it("normalizes the legacy social mix session type", () => {
     const socialMixParsed = parseCreateSessionRequest({
       name: "Social Night",
       clubId: "community-1",
@@ -269,43 +269,23 @@ describe("parseCreateSessionRequest", () => {
     expect(socialMixParsed.matchmakingStyle).toBe(
       SessionMatchmakingStyle.SOCIAL
     );
-
-    const parsed = parseCreateSessionRequest({
-      name: "Ladder Night",
-      clubId: "community-1",
-      type: SessionType.LADDER,
-    });
-
-    expect(parsed.type).toBe(SessionType.RACE);
-    expect(parsed.matchmakingStyle).toBe(SessionMatchmakingStyle.LEVEL_MATCH);
-
-    const raceParsed = parseCreateSessionRequest({
-      name: "Race Night",
-      clubId: "community-1",
-      type: SessionType.RACE,
-    });
-
-    expect(raceParsed.type).toBe(SessionType.RACE);
-    expect(raceParsed.matchmakingStyle).toBe(
-      SessionMatchmakingStyle.LEVEL_MATCH
-    );
   });
 
   it("accepts new matchmaking settings and derives legacy shadows", () => {
     const parsed = parseCreateSessionRequest({
-      name: "Level Night",
+      name: "Balanced Night",
       clubId: "community-1",
       scoringType: SessionScoringType.POINTS,
-      matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH,
+      matchmakingStyle: SessionMatchmakingStyle.BALANCED,
       balanceMetric: SessionBalanceMetric.RATING,
       pairingMode: SessionPairingMode.MIXED,
     });
 
     expect(parsed.scoringType).toBe(SessionScoringType.POINTS);
-    expect(parsed.matchmakingStyle).toBe(SessionMatchmakingStyle.LEVEL_MATCH);
+    expect(parsed.matchmakingStyle).toBe(SessionMatchmakingStyle.BALANCED);
     expect(parsed.balanceMetric).toBe(SessionBalanceMetric.RATING);
     expect(parsed.pairingMode).toBe(SessionPairingMode.MIXED);
-    expect(parsed.type).toBe(SessionType.RACE);
+    expect(parsed.type).toBe(SessionType.ELO);
     expect(parsed.mode).toBe(SessionMode.MIXICANO);
   });
 
@@ -334,21 +314,12 @@ describe("parseCreateSessionRequest", () => {
       .toThrowError(new SessionRouteError("Club Play is available for single-club sessions.", 400));
   });
 
-  it("defaults new Level Match requests to Club rating and honors explicit settings", () => {
-    const level = {
-      name: "Level Night",
-      clubId: "community-1",
-      matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH,
-    };
-    expect(parseCreateSessionRequest(level)).toMatchObject({
-      type: SessionType.RACE, balanceMetric: SessionBalanceMetric.RATING, poolsEnabled: false,
-    });
-    expect(parseCreateSessionRequest({ ...level, balanceMetric: SessionBalanceMetric.SESSION_POINTS })).toMatchObject({
-      balanceMetric: SessionBalanceMetric.SESSION_POINTS,
-    });
-    expect(parseCreateSessionRequest({ ...level, matchmakingStyle: SessionMatchmakingStyle.BALANCED })).toMatchObject({
-      balanceMetric: SessionBalanceMetric.SESSION_POINTS,
-    });
+  it.each([
+    { matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH },
+    { type: SessionType.RACE },
+  ])("rejects retired Level Match creation with %j", (format) => {
+    expect(() => parseCreateSessionRequest({ name: "Level Night", clubId: "community-1", ...format }))
+      .toThrowError(new SessionRouteError("Level Match is retired. Choose another matchmaking style.", 400));
   });
 
   it("rejects retired test-session creation instead of silently creating a rated session", () => {

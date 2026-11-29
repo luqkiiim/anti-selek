@@ -16,9 +16,11 @@ import {
   DEFAULT_SESSION_POOL_A_NAME,
   DEFAULT_SESSION_POOL_B_NAME,
 } from "@/lib/sessionPools";
-import { MatchStatus, SessionPool, SessionStatus } from "@/types/enums";
+import { getEffectiveSessionType } from "@/lib/sessionSettings";
+import { MatchStatus, SessionPool, SessionStatus, SessionType } from "@/types/enums";
 import { logError, safeErrorResponse } from "@/lib/errors";
 import { rateLimit, checkInvalidTargetRateLimit, invalidTargetResponse } from "@/lib/rateLimit";
+import { RETIRED_LEVEL_MATCH_MESSAGE } from "../../sessionRouteShared";
 
 export const dynamic = "force-dynamic";
 
@@ -147,6 +149,13 @@ export async function POST(
         { error: "Need at least 2 players to create a real tournament" },
         { status: 400 }
       );
+    }
+
+    if (
+      getEffectiveSessionType(sourceSession) === SessionType.RACE &&
+      (!includeResults || sourceSession.status !== SessionStatus.COMPLETED)
+    ) {
+      return sportingJson({ error: RETIRED_LEVEL_MATCH_MESSAGE }, { status: 400 });
     }
 
     type SourceMatch = (typeof sourceSession.matches)[number];

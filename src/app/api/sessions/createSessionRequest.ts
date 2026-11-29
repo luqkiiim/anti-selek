@@ -26,7 +26,6 @@ import {
   MixedSide,
   PartnerPreference,
   PlayerGender,
-  SessionBalanceMetric,
   SessionMatchmakingStyle,
   SessionMode,
   SessionPool,
@@ -37,6 +36,7 @@ import {
   DEFAULT_SESSION_POOL_A_NAME,
   DEFAULT_SESSION_POOL_B_NAME,
   DEFAULT_SESSION_POOL_CROSSOVER_MISS_THRESHOLD,
+  RETIRED_LEVEL_MATCH_MESSAGE,
   type NormalizedGuestConfig,
   type ParsedCreateSessionRequest,
   type PlayerConfigOverride,
@@ -435,14 +435,13 @@ export function parseCreateSessionRequest(
     mode: typeof mode === "string" ? mode : undefined,
     scoringType: scoringType as string | undefined,
     matchmakingStyle: matchmakingStyle as string | undefined,
-    balanceMetric: balanceMetric ??
-      (matchmakingStyle === SessionMatchmakingStyle.LEVEL_MATCH ? SessionBalanceMetric.RATING : undefined),
+    balanceMetric: balanceMetric as string | undefined,
     pairingMode: pairingMode as string | undefined,
   });
-  const legacyType =
-    legacyTypeInput === SessionType.LADDER && matchmakingStyle === undefined
-      ? SessionType.RACE
-      : getLegacySessionTypeForSettings(settings);
+  const legacyType = getLegacySessionTypeForSettings(settings);
+  if (legacyType === SessionType.RACE) {
+    throw new SessionRouteError(RETIRED_LEVEL_MATCH_MESSAGE, 400);
+  }
   const legacyMode = getLegacySessionModeForSettings(settings);
 
   let details;

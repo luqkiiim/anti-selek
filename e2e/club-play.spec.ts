@@ -14,6 +14,7 @@ test("prepares Club Play and records a mixed match", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
 
   const setup = page.getByRole("region", { name: "Session setup" });
+  await expect(setup.getByRole("radio", { name: /^Level match/i })).toHaveCount(0);
   await setup.getByRole("textbox", { name: "Session name" }).fill("E2E Club Play");
   await setup.getByRole("button", { name: "Add players" }).click();
   const roster = page.getByRole("dialog", { name: "Who’s playing?" });
@@ -49,6 +50,7 @@ test("prepares Club Play and records a mixed match", async ({ page }) => {
 
   await page.getByRole("button", { name: "Review session settings" }).click();
   const settings = page.getByRole("dialog", { name: "Session settings" });
+  await expect(settings.getByRole("option", { name: "Level Match" })).toHaveCount(0);
   await expect(settings.getByRole("combobox", { name: "Matchmaking style" })).toHaveValue("CLUB_PLAY");
   await settings.getByRole("combobox", { name: "Pairing" }).selectOption("OPEN");
   await settings.getByRole("button", { name: "Save settings" }).click();

@@ -64,7 +64,7 @@ test("prototype host can reach court controls, player management, and match hist
   await expect(page.getByText("In rotation")).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Players" }).getByText("0 taking a break")).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Players" }).getByRole("button", { name: "Skip next match" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Options for Score Player 1" }).click();
+  await page.getByRole("dialog", { name: "Players" }).getByRole("button", { name: "Options for Score Player 1" }).click();
   await expect(page.getByRole("dialog", { name: "Score Player 1" }).getByRole("button", { name: "Skip next match" })).toBeVisible();
   await page.getByRole("dialog", { name: "Score Player 1" }).getByRole("button", { name: "Players", exact: true }).click();
   await page.screenshot({ path: "test-results/prototype-players-320.png" });
@@ -143,12 +143,12 @@ test("prototype host can reach court controls, player management, and match hist
     return !!dialog && !!panel && dialog.scrollWidth <= dialog.clientWidth && panel.scrollWidth <= panel.clientWidth;
   })).toBe(true);
   await page.screenshot({ path: "test-results/prototype-waiting-settings-320.png" });
-  await page.getByRole("combobox", { name: "Matchmaking style" }).selectOption("LEVEL_MATCH");
+  await page.getByRole("combobox", { name: "Matchmaking style" }).selectOption("SOCIAL");
   await page.getByRole("combobox", { name: "Court count" }).selectOption("2");
   await page.getByRole("textbox", { name: "Court 2 label" }).fill("South Court");
   await page.getByRole("button", { name: "Save settings" }).click();
   await page.getByRole("button", { name: "Review session settings" }).click();
-  await expect(page.getByRole("combobox", { name: "Matchmaking style" })).toHaveValue("LEVEL_MATCH");
+  await expect(page.getByRole("combobox", { name: "Matchmaking style" })).toHaveValue("SOCIAL");
   await expect(page.getByRole("textbox", { name: "Court 2 label" })).toHaveValue("South Court");
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Start session" }).click();

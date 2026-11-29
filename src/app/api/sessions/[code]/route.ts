@@ -54,7 +54,7 @@ import {
   type SessionSettings,
 } from "@/lib/sessionSettings";
 import { isValidSessionCrossoverFrequency } from "@/lib/sessionPools";
-import { SessionRouteError } from "../sessionRouteShared";
+import { RETIRED_LEVEL_MATCH_MESSAGE, SessionRouteError } from "../sessionRouteShared";
 import { getAccountClubContext } from "@/lib/playerIdentity";
 import { setSessionCourtCount } from "@/lib/sessionCourts";
 import { serializeSessionDetails } from "@/lib/sessionDetails";
@@ -615,6 +615,7 @@ export async function PATCH(
         id: true,
         clubId: true,
         status: true,
+        type: true,
         collabFormat: true,
         collaborationVersion: true,
         schedulingMode: true,
@@ -659,6 +660,10 @@ export async function PATCH(
         { error: "Reset the tournament before changing gameplay settings" },
         { status: 409 }
       );
+    }
+    const keepsLevelMatch = gameplaySettings?.matchmakingStyle === SessionMatchmakingStyle.LEVEL_MATCH;
+    if (keepsLevelMatch && getSessionSettings(sessionData).matchmakingStyle !== SessionMatchmakingStyle.LEVEL_MATCH) {
+      throw new SessionRouteError(RETIRED_LEVEL_MATCH_MESSAGE, 400);
     }
     const selectsClubPlay = gameplaySettings?.matchmakingStyle === SessionMatchmakingStyle.CLUB_PLAY;
     if (
@@ -783,12 +788,17 @@ export async function PATCH(
             }
           : {}),
       };
-      if (gameplaySettings && (selectsClubPlay || sessionData.matchmakingStyle === SessionMatchmakingStyle.CLUB_PLAY)) {
+      if (gameplaySettings && (keepsLevelMatch || selectsClubPlay || sessionData.matchmakingStyle === SessionMatchmakingStyle.CLUB_PLAY)) {
         const result = await tx.session.updateMany({
-          where: { id: sessionData.id, status: SessionStatus.WAITING },
+          where: {
+            id: sessionData.id,
+            status: SessionStatus.WAITING,
+            ...(keepsLevelMatch ? { type: sessionData.type, matchmakingStyle: sessionData.matchmakingStyle } : {}),
+          },
           data: updates,
         });
         if (result.count !== 1) {
+          if (keepsLevelMatch) throw new SessionRouteError("Session settings changed. Refresh and try again.", 409);
           throw new SessionRouteError("Reset the tournament before changing gameplay settings", 409);
         }
       } else {

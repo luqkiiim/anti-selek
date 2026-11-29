@@ -365,10 +365,14 @@ describe("session settings route", () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it("updates waiting gameplay settings, legacy shadows, courts, and labels", async () => {
-    vi.mocked(prisma.session.findUnique)
-      .mockResolvedValueOnce(baseSession as never)
-      .mockResolvedValueOnce(
+  it.each([1, 0])("only saves Level Match settings while the format is still current (%i rows updated)", async (count) => {
+    vi.mocked(prisma.session.findUnique).mockResolvedValueOnce({
+      ...baseSession,
+      type: SessionType.RACE,
+      matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH,
+    } as never);
+    if (count) {
+      vi.mocked(prisma.session.findUnique).mockResolvedValueOnce(
         updatedSession({
           type: SessionType.RACE,
           mode: SessionMode.MIXICANO,
@@ -380,7 +384,9 @@ describe("session settings route", () => {
           ],
         }) as never
       );
+    }
     const tx = transactionDouble();
+    tx.session.updateMany.mockResolvedValue({ count });
     vi.mocked(prisma.$transaction).mockImplementation(async (callback) =>
       callback(tx as never)
     );
@@ -406,9 +412,14 @@ describe("session settings route", () => {
     );
 
     const responsePayload = await response.clone().json();
-    expect(response.status, JSON.stringify(responsePayload)).toBe(200);
-    expect(tx.session.update).toHaveBeenCalledWith(
+    expect(response.status, JSON.stringify(responsePayload)).toBe(count ? 200 : 409);
+    if (!count) expect(responsePayload).toEqual({ error: "Session settings changed. Refresh and try again." });
+    expect(tx.session.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: {
+          id: baseSession.id, status: SessionStatus.WAITING,
+          type: SessionType.RACE, matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH,
+        },
         data: expect.objectContaining({
           type: SessionType.RACE,
           mode: SessionMode.MIXICANO,
@@ -419,6 +430,30 @@ describe("session settings route", () => {
     expect(tx.court.createMany).toHaveBeenCalledWith({
       data: [{ sessionId: "session-1", courtNumber: 2 }],
     });
+  });
+
+  it("rejects switching an existing session to retired Level Match", async () => {
+    vi.mocked(prisma.session.findUnique).mockResolvedValueOnce({
+      ...baseSession,
+      type: SessionType.CLUB_PLAY,
+      matchmakingStyle: SessionMatchmakingStyle.CLUB_PLAY,
+    } as never);
+    const response = await PATCH(request({
+      autoQueueEnabled: true,
+      respectPlayerRest: true,
+      gameplaySettings: {
+        matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH,
+        balanceMetric: SessionBalanceMetric.SESSION_POINTS,
+        pairingMode: SessionPairingMode.OPEN,
+        poolsEnabled: false,
+        crossoverFrequency: SessionCrossoverFrequency.BALANCED,
+        courtCount: 1,
+      },
+    }), { params: Promise.resolve({ code: "session-1" }) });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Level Match is retired. Choose another matchmaking style." });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it("rejects gameplay changes after the tournament starts", async () => {

@@ -14,6 +14,7 @@ import {
   SessionMode,
   SessionPairingMode,
   SessionPool,
+  SessionType,
 } from "@/types/enums";
 
 const mocks = vi.hoisted(() => ({
@@ -843,14 +844,15 @@ describe("LiveSession score and player controls", () => {
       [player("a", "Ari"), player("b", "Bea"), player("c", "Chen"), player("d", "Dee")],
     );
     session.status = "WAITING";
-    session.matchmakingStyle = SessionMatchmakingStyle.BALANCED;
+    session.type = SessionType.SOCIAL_MIX;
+    session.matchmakingStyle = SessionMatchmakingStyle.SOCIAL;
     session.balanceMetric = SessionBalanceMetric.RATING;
     session.pairingMode = SessionPairingMode.OPEN;
     setup(session);
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
 
     await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.getAttribute("aria-label") === "Review session settings")?.click());
-    await act(async () => setSelectValue(container.querySelector<HTMLSelectElement>('[aria-label="Matchmaking style"]')!, SessionMatchmakingStyle.LEVEL_MATCH));
+    await act(async () => setSelectValue(container.querySelector<HTMLSelectElement>('[aria-label="Matchmaking style"]')!, SessionMatchmakingStyle.BALANCED));
     await act(async () => setSelectValue(container.querySelector<HTMLSelectElement>('[aria-label="Balance teams using"]')!, SessionBalanceMetric.SESSION_POINTS));
     await act(async () => setSelectValue(container.querySelector<HTMLSelectElement>('[aria-label="Pairing"]')!, SessionPairingMode.MIXED));
     await act(async () => setSelectValue(container.querySelector<HTMLSelectElement>('[aria-label="Court count"]')!, "3"));
@@ -866,7 +868,7 @@ describe("LiveSession score and player controls", () => {
       ],
       courtCount: 3,
       gameplaySettings: {
-        matchmakingStyle: SessionMatchmakingStyle.LEVEL_MATCH,
+        matchmakingStyle: SessionMatchmakingStyle.BALANCED,
         balanceMetric: SessionBalanceMetric.SESSION_POINTS,
         pairingMode: SessionPairingMode.MIXED,
         poolsEnabled: true,

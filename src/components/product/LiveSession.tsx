@@ -1919,7 +1919,9 @@ export default function LiveSession({
                           >
                             <option value={SessionMatchmakingStyle.BALANCED}>Balanced</option>
                             <option value={SessionMatchmakingStyle.SOCIAL}>Social</option>
-                            <option value={SessionMatchmakingStyle.LEVEL_MATCH}>Level match</option>
+                            {s.matchmakingStyle === SessionMatchmakingStyle.LEVEL_MATCH && (
+                              <option value={SessionMatchmakingStyle.LEVEL_MATCH}>Level Match</option>
+                            )}
                             {canSelectClubPlay && <option value={SessionMatchmakingStyle.CLUB_PLAY}>Club Play</option>}
                           </select>
                         </label>

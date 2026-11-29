@@ -23,6 +23,8 @@ import {
   DEFAULT_SESSION_POOL_B_NAME,
 } from "@/lib/sessionPools";
 
+export const RETIRED_LEVEL_MATCH_MESSAGE = "Level Match is retired. Choose another matchmaking style.";
+
 export class SessionRouteError extends Error {
   constructor(
     message: string,
