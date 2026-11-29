@@ -12,7 +12,6 @@ import {
   ArrowLeft,
   MagnifyingGlass,
   Plus,
-  LinkSimple,
   PencilSimple,
   Check,
 } from "@phosphor-icons/react";
@@ -28,6 +27,7 @@ import type { AdminAdmissionList, AdmissionCandidate, AdmissionRequest } from ".
 import { AdjustClubRating } from "@/components/profile/AdjustClubRating";
 import { MemberPhotoEditor } from "./MemberPhotoEditor";
 import { ClubSettings } from "./ClubSettings";
+import { ClubInviteMessage } from "./ClubInviteMessage";
 import { PlayerInvitationPanel } from "@/components/club-admin/PlayerInvitationPanel";
 import { RemovedPlayerAccounts } from "@/components/club-admin/RemovedPlayerAccounts";
 import "./manage-club.css";
@@ -109,10 +109,6 @@ export default function Admin({
   const levelOption = edit ? getMixedSideOverrideOptionForGender(edit.gender) : null;
   const endpoint = "/api/clubs/" + club.id;
   const requests = joins.data?.requests ?? [];
-  const invite =
-    typeof location === "undefined"
-      ? ""
-      : location.origin + "/?join=" + encodeURIComponent(club.id);
   function candidatesFor(request: AdmissionRequest): AdmissionCandidate[] {
     const candidates = [...(joins.data?.candidates ?? [])];
     if (request.history && request.requestedPlayerId && !candidates.some(candidate => candidate.id === request.requestedPlayerId)) {
@@ -423,22 +419,9 @@ export default function Admin({
               </button>
             </>
           ) : sheet === "invite" ? (
-            joins.data?.allowJoinRequests ? <>
-              <div className="sample-link">{invite}</div>
-              {club.isPasswordProtected && <p className="muted">Share the club join code separately.</p>}
-              <button
-                className="primary"
-                onClick={() =>
-                  void action.run(
-                    () => navigator.clipboard.writeText(invite),
-                    () => setSheet(""),
-                  )
-                }
-              >
-                <LinkSimple size={19} />
-                Copy invite link
-              </button>
-            </> : joins.data ? (
+            joins.data?.allowJoinRequests ? (
+              <ClubInviteMessage clubId={club.id} clubName={club.name} requiresCode={club.isPasswordProtected} />
+            ) : joins.data ? (
               <p>Turn on join requests to share this invite.</p>
             ) : !joins.error && (
               <p role="status">Checking join requests…</p>

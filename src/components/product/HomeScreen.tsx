@@ -38,7 +38,7 @@ function ClubMark({ url, tone }: { url?: string | null; tone: number }) {
   );
 }
 
-export default function HomeScreen() {
+export default function HomeScreen({ inviteClubId }: { inviteClubId?: string }) {
   const { data: auth, status } = useSession();
   const router = useRouter();
   const clubStore = useClubDataStore();
@@ -78,7 +78,7 @@ export default function HomeScreen() {
   }, [status, router]);
   const preparedStartup = useRef<string | null>(null);
   useEffect(() => {
-    if (!clubStore || !userId || status !== "authenticated" || preparedStartup.current || destination.current) return;
+    if (!clubStore || !userId || status !== "authenticated" || inviteClubId || preparedStartup.current || destination.current) return;
     const params = new URLSearchParams(location.search);
     // Explicit destinations and the chooser take priority over a remembered club.
     if (params.has("join") || params.has("club") || params.has("view") || params.get("chooser") === "1" || history.state?.antiSelekChooser) return;
@@ -90,7 +90,7 @@ export default function HomeScreen() {
       router.prefetch?.(clubHref(saved));
       clubStore.prepareClub(clubStore.identity(saved) ?? { id: saved, name: "" }, false, { preloadProfile: true });
     } catch {}
-  }, [clubStore, userId, status, router]);
+  }, [clubStore, userId, status, router, inviteClubId]);
   useEffect(() => {
     if (!clubs.data || !userId || status !== "authenticated" || destination.current || selectionResolved) return;
     const availableClubs=clubs.data;
@@ -102,11 +102,11 @@ export default function HomeScreen() {
     void Promise.resolve().then(()=>{if(cancelled)return;
     setSelectionResolved(true);
     const params = new URLSearchParams(location.search);
-    const invite = params.get("join");
+    const invite = inviteClubId ?? params.get("join");
     if (invite) {
       setForm("join");
       setValue(invite);
-      history.replaceState(null, "", "/");
+      if (!inviteClubId) history.replaceState(null, "", "/");
       return;
     }
     const requestedClub = params.get("club");
@@ -137,7 +137,7 @@ export default function HomeScreen() {
     });return()=>{cancelled=true};
     // Selection changes only on authoritative club reads or a consumed link.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clubs.data, userId, status, auth?.user?.canBrowseAllClubs, selectionResolved]);
+  }, [clubs.data, userId, status, auth?.user?.canBrowseAllClubs, selectionResolved, inviteClubId]);
   function select(id: string, tab = "club", replace = false, known?: ClubIdentity, globalView = false) {
     const identity = known ?? clubs.data?.find(c => c.id === id) ?? clubStore?.identity(id) ?? { id, name: "" };
     destination.current = id;
@@ -339,7 +339,8 @@ export default function HomeScreen() {
         accountGender={account.data?.user.gender || ""}
         onClose={() => {
           setForm("");
-          void refreshRequests().catch(() => {});
+          if (inviteClubId) router.replace("/?chooser=1", { scroll: false });
+          else void refreshRequests().catch(() => {});
         }}
         onOpenClub={(id, identity) => {
           void Promise.allSettled([account.refresh(), clubs.refresh()]);

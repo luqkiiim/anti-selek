@@ -60,28 +60,35 @@
   font-weight: 900;
   line-height: 1.3;
 }
-.admission-choice-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+.admission-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .admission-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-height: 104px;
-  padding: 15px 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 13px;
   border: 1px solid #e8ddef;
-  border-radius: 15px;
+  border-radius: 12px;
   background: #fffdfb;
-  color: #291440;
-  text-align: left;
+  color: #472567;
+  text-align: center;
+}
+.admission-choice:hover {
+  border-color: #d8c7e5;
+  background: #faf7fc;
+}
+.admission-choice:active {
+  background: #f4eef8;
 }
 .admission-choice strong {
   font-size: 14px;
   line-height: 1.25;
 }
-.admission-choice span,
 .admission-empty {
   color: #80718b;
   font-size: 12px;
@@ -437,6 +444,7 @@
 .admission-duplicates .admission-player-choice {
   background: #fffdfb;
 }
+.admission-choice:focus-visible,
 .admission-club-result:focus-visible,
 .admission-club-search input:focus-visible,
 .admission-entry-code input:focus-visible {
@@ -444,12 +452,6 @@
   outline-offset: 2px;
 }
 @media (max-width: 360px) {
-  .admission-choice-grid {
-    grid-template-columns: 1fr;
-  }
-  .admission-choice {
-    min-height: 78px;
-  }
   .admission-entry-code {
     padding: 12px;
   }

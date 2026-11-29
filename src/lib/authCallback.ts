@@ -1,3 +1,5 @@
+import { getClubInviteId } from "./clubInvite";
+
 const AUTH_ENTRY_PATHS = [
   "/signin",
   "/signup",
@@ -61,8 +63,7 @@ export function getSafeCallbackUrl(
 export function isClubInvitationCallback(value: string): boolean {
   const safe = getSafeCallbackUrl(value, "");
   if (!safe) return false;
-  const { pathname, searchParams } = new URL(safe, "https://anti-selek.local");
-  return pathname === "/" && !!searchParams.get("join")?.trim();
+  return !!getClubInviteId(new URL(safe, "https://anti-selek.local"));
 }
 
 export function withCallbackUrl(

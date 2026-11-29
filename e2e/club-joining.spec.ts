@@ -8,6 +8,7 @@ import { expectCurrentUi } from "./current-ui";
 const clubId = "club-code-joining-e2e";
 const openClubId = "club-open-joining-e2e";
 const clubName = "E2E Join Code Club";
+const openClubName = "E2E Open Joining Club";
 const joinCode = "Court2026!";
 const accountPassword = "Password123!";
 const variants = ["desktop", "mobile"] as const;
@@ -18,7 +19,7 @@ test.beforeAll(async () => {
   try {
     const passwordHash = await bcrypt.hash(accountPassword, 10);
     await prisma.club.upsert({ where: { id: clubId }, update: {}, create: { id: clubId, name: clubName, createdById: `account-${adminUserId}`, allowJoinRequests: true, isPasswordProtected: true, passwordHash: await bcrypt.hash(joinCode, 10), accountAccess: { create: { userId: `account-${adminUserId}`, role: "OWNER" } } } });
-    await prisma.club.upsert({ where: { id: openClubId }, update: {}, create: { id: openClubId, name: "E2E Open Joining Club", createdById: `account-${adminUserId}`, allowJoinRequests: true, accountAccess: { create: { userId: `account-${adminUserId}`, role: "OWNER" } } } });
+    await prisma.club.upsert({ where: { id: openClubId }, update: {}, create: { id: openClubId, name: openClubName, createdById: `account-${adminUserId}`, allowJoinRequests: true, accountAccess: { create: { userId: `account-${adminUserId}`, role: "OWNER" } } } });
     for (const variant of [...variants, "new", "link", "legacy"]) {
       await prisma.user.upsert({ where: { id: `account-joining-${variant}` }, update: {}, create: { id: `account-joining-${variant}`, name: `Joining ${variant}`, email: `joining-${variant}@example.com`, gender: variant === "legacy" ? "UNSPECIFIED" : "FEMALE", passwordHash } });
     }
@@ -121,17 +122,37 @@ for (const variant of variants) {
   });
 }
 
-test("ordinary protected invite links require a code and unprotected clubs go straight to the question", async ({ page }) => {
+test("old and new protected invite links require a code and unprotected clubs go straight to the question", async ({ page }) => {
   await signIn(page, { email: "joining-link@example.com", password: accountPassword });
-  await page.goto(`/?join=${clubId}`);
   const dialog = page.getByRole("dialog", { name: "Join a club" });
-  await expect(dialog.getByLabel("Club join code", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Have you played with this club before?")).toHaveCount(0);
+  for (const invitePath of [`/?join=${clubId}`, `/join/${clubId}`]) {
+    await page.goto(invitePath);
+    await expectCurrentUi(page);
+    await expect(dialog.getByLabel("Club join code", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Have you played with this club before?")).toHaveCount(0);
+  }
   await dialog.getByRole("button", { name: "Find a different club" }).click();
   await dialog.getByLabel("Invite link or club ID").fill(openClubId);
   await dialog.getByRole("button", { name: "Find club", exact: true }).click();
   await expect(dialog.getByText("Have you played with this club before?")).toBeVisible();
   await expect(dialog.getByLabel("Club join code", { exact: true })).toHaveCount(0);
+});
+
+test("signed-out preview crawlers only see names for clubs accepting requests", async ({ request }) => {
+  const previews = [
+    [openClubId, `Join ${openClubName} on antiselek.com`],
+    [clubId, `Join ${clubName} on antiselek.com`],
+    [hostClubId, "Club invite on antiselek.com"],
+    ["missing-club", "Club invite on antiselek.com"],
+  ];
+  await Promise.all(previews.map(async ([id, title]) => {
+    const response = await request.get(`/join/${id}`, { headers: { "User-Agent": "WhatsApp" } });
+    expect(response.ok()).toBe(true);
+    const head = (await response.text()).match(/<head>(.*?)<\/head>/s)?.[1];
+    expect(head).toContain(`property="og:title" content="${title}"`);
+    expect(head).toContain(`property="og:image" content="${e2eBaseURL}/apple-icon.png"`);
+    expect(head).toContain('name="robots" content="noindex, nofollow"');
+  }));
 });
 
 test("a new profile confirms account details and stays unallocated until approval", async ({ page }) => {
@@ -216,20 +237,26 @@ test("a copied invite keeps its context through signup and the player can reopen
     await admin.getByRole("button", { name: "Invite link", exact: true }).click();
     const share = admin.getByRole("dialog", { name: "Invite to your club" });
     await expect(share.getByText("Turn on join requests to share this invite.")).toBeVisible();
-    await expect(share.getByRole("button", { name: "Copy invite link" })).toHaveCount(0);
+    await expect(share.getByRole("button", { name: "Copy invite message" })).toHaveCount(0);
+    await expect(share.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
 
     await admin.goto(`/club/${clubId}/admin?tab=settings`);
     await expectCurrentUi(admin, "club");
     await admin.getByRole("button", { name: "Invite link", exact: true }).click();
     await expect(share.getByText("Share the club join code separately.")).toBeVisible();
+    const protectedMessage = await share.getByRole("textbox", { name: "Invite message" }).inputValue();
 
     await admin.goto(`/club/${openClubId}/admin?tab=settings`);
     await expectCurrentUi(admin, "club");
     await admin.getByRole("button", { name: "Invite link", exact: true }).click();
-    await share.getByRole("button", { name: "Copy invite link" }).click();
-    await expect(share).toHaveCount(0);
+    const inviteUrl = `${e2eBaseURL}/join/${openClubId}`;
+    await share.getByRole("button", { name: "Copy invite message" }).click();
+    await expect(share.getByRole("status")).toHaveText("Invite message copied");
+    expect(await admin.evaluate(() => navigator.clipboard.readText())).toBe(`Join ${openClubName} on antiselek.com\n${inviteUrl}`);
+    await share.getByRole("button", { name: "Copy link", exact: true }).click();
+    await expect(share.getByRole("status")).toHaveText("Invite link copied");
     const invite = await admin.evaluate(() => navigator.clipboard.readText());
-    expect(invite).toBe(`${e2eBaseURL}/?join=${openClubId}`);
+    expect(invite).toBe(inviteUrl);
 
     await page.goto(invite);
     await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
@@ -250,7 +277,7 @@ test("a copied invite keeps its context through signup and the player can reopen
 
     const dialog = page.getByRole("dialog", { name: "Join a club" });
     const newPlayer = dialog.getByRole("button", { name: "I’m new to this club" });
-    await expect(dialog.getByRole("heading", { name: "E2E Open Joining Club" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: openClubName, exact: true })).toBeVisible();
     await newPlayer.click();
     await dialog.getByText("Add note (optional)", { exact: true }).click();
     const note = dialog.getByLabel("Note for the admin");
@@ -259,7 +286,7 @@ test("a copied invite keeps its context through signup and the player can reopen
     await newPlayer.click();
     await expect(note).toHaveValue("Intended only for the first club");
     await dialog.getByRole("button", { name: "Find a different club" }).click();
-    await dialog.getByLabel("Invite link or club ID").fill(clubId);
+    await dialog.getByLabel("Invite link or club ID").fill(protectedMessage);
     await dialog.getByRole("button", { name: "Find club", exact: true }).click();
     await dialog.getByLabel("Club join code", { exact: true }).fill(joinCode);
     await dialog.getByRole("button", { name: "Continue", exact: true }).click();
@@ -269,6 +296,7 @@ test("a copied invite keeps its context through signup and the player can reopen
     await dialog.getByRole("button", { name: "Send request", exact: true }).click();
     await expect(dialog.getByText("Waiting for admin approval")).toBeVisible();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page).toHaveURL(`${e2eBaseURL}/?chooser=1`);
 
     await admin.goto(`/club/${clubId}/admin?tab=requests`);
     await expectCurrentUi(admin, "club");

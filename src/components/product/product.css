@@ -1438,13 +1438,6 @@
 .confirmation-score span {
   color: #b5a8be;
 }
-.sample-link {
-  padding: 13px;
-  background: #f4eef8;
-  border-radius: 12px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
 .product-note {
   font-size: 11px !important;
   color: #96869e;

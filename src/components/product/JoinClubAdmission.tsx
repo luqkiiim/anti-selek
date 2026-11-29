@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CaretLeft } from "@phosphor-icons/react";
+import { parseClubInviteInput } from "@/lib/clubInvite";
 import { Avatar, ErrorText, Sheet } from "./Primitives";
 import { api, ApiError } from "./api";
 import { formatProfileDate } from "./profileDate";
@@ -11,18 +12,6 @@ import "./admission.css";
 type ClubResult = { id: string; name: string; avatarUrl: string | null; isPasswordProtected: boolean };
 
 type Selection = { id: string; kind: "EXISTING_PLAYER" } | null;
-
-function parseClubId(value: string) {
-  const raw = value.trim();
-  if (!raw) return "";
-  if (!raw.includes("/") && !raw.includes("?") && !raw.includes("://")) return raw;
-  try {
-    const url = new URL(raw, window.location.origin);
-    return url.searchParams.get("join")?.trim() || "";
-  } catch {
-    return "";
-  }
-}
 
 function playerMeta(player: AdmissionCandidate) {
   const matches = player.matchesPlayed ?? 0;
@@ -92,7 +81,7 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
 
   useEffect(() => {
     if (!open) return;
-    const clubId = parseClubId(initialValue);
+    const clubId = parseClubInviteInput(initialValue);
     if (clubId && initialClubLoaded.current !== clubId) {
       initialClubLoaded.current = clubId;
       void Promise.resolve().then(() => loadClub(clubId));
@@ -261,7 +250,7 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
         {!!clubResults.length && <div className="admission-club-results">{clubResults.map(club => <button type="button" className="admission-club-result" key={club.id} disabled={busy} onClick={() => { setPassword(""); void loadClub(club.id); }}><Avatar name={club.name} url={club.avatarUrl} /><span><strong>{club.name}</strong><small>{club.isPasswordProtected ? "Club join code required" : "Admin approval required"}</small></span></button>)}</div>}
       </div>
       <p className="muted">Already have a club ID or invite link?</p>
-      <form className="admission-form" onSubmit={event => { event.preventDefault(); const clubId = parseClubId(value); if (!clubId) { setError("Enter a valid club ID or invite link."); return; } void loadClub(clubId); }}>
+      <form className="admission-form" onSubmit={event => { event.preventDefault(); const clubId = parseClubInviteInput(value); if (!clubId) { setError("Enter a valid club ID or invite link."); return; } void loadClub(clubId); }}>
         <label className="field-label">Invite link or club ID<input value={value} onChange={event => setValue(event.target.value)} placeholder="Paste an invite link" autoComplete="off" /></label>
         <button className="primary" disabled={busy || !value.trim()}>{busy ? "Finding club…" : "Find club"}</button>
       </form>
@@ -285,7 +274,7 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
           </form>
           : mode === "start" ? <>
             <h3 className="admission-question">Have you played with this club before?</h3>
-            <div className="admission-choice-grid">
+            <div className="admission-choices">
               <button type="button" className="admission-choice" onClick={openExisting}><strong>Yes, find my profile</strong></button>
               <button type="button" className="admission-choice" onClick={() => { setMode("new"); setSelection(null); setError(""); }}><strong>I’m new to this club</strong></button>
             </div>

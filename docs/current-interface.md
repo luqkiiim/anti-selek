@@ -7,6 +7,7 @@ The cream-and-purple product UI is the sole interface. Production components liv
 | Real route | Screen / controller |
 | --- | --- |
 | `/` | `product/HomeScreen.tsx` — club chooser, join/create |
+| `/join/[clubId]` | Club invite preview and the join sheet in `product/HomeScreen.tsx` |
 | `/club/[id]` | `app/ClubRoute.tsx` → `product/Club.tsx` |
 | `?tab=club`, `sessions`, `rankings`, `profile`, `setup` | Club home, sessions, rankings, self profile, session setup |
 | `/club/[id]?tab=recap&session=[code]` | Latest completed personal session recap |
