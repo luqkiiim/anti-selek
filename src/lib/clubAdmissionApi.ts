@@ -135,15 +135,28 @@ export async function admissionDiscoveryApi(request: Request, onlyClubId?: strin
       if (!clubId && url.searchParams.get("view") === "summary") {
         const requests = await tx.clubAdmissionRequest.findMany({
           where: { requesterUserId: access.userId, originInvitationId: null },
-          select: { status: true, clubId: true, club: { select: { id: true, name: true } } },
+          select: {
+            status: true,
+            clubId: true,
+            club: {
+              select: {
+                id: true,
+                name: true,
+                _count: {
+                  select: { accountAccess: { where: { userId: account.id, status: "ACTIVE" } } },
+                },
+              },
+            },
+          },
           orderBy: newestRequestFirst,
           distinct: ["clubId"],
           take: 50,
         });
         return privateJson({
           joinRequests: requests
-            .filter(entry => entry.status === "PENDING" || entry.status === "REJECTED")
-            .map(({ club, status }) => ({ club, status })),
+            .filter(({ club, status }) =>
+              status === "PENDING" || (status === "REJECTED" && club._count.accountAccess === 0))
+            .map(({ club: { id, name }, status }) => ({ club: { id, name }, status })),
         });
       }
       if (!clubId) {

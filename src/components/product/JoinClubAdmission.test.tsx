@@ -131,10 +131,14 @@ describe("JoinClubAdmission", () => {
   });
 
   it("still lets an account with club access request a Player profile", async () => {
-    discovery = makeDiscovery({ access: { role: "MEMBER", status: "ACTIVE" }, membership: null });
+    discovery = makeDiscovery({
+      access: { role: "MEMBER", status: "ACTIVE" },
+      requests: [makeRequest({ status: "REJECTED" })],
+    });
     await openSheet();
     expect(container.textContent).toContain("Your account already has club access.");
     expect(container.textContent).toContain("Have you played with this club before?");
+    expect(container.textContent).not.toContain("Request declined");
   });
 
   function input(label: string) {

@@ -120,6 +120,27 @@ it("lists the requester's latest actionable status and shares only their explici
   expect((await read(summaryUrl)).joinRequests).toEqual([]);
 });
 
+it("hides a declined request after the applicant gains club access another way", async () => {
+  const acceptedClubRequest = await submit({ clubId: "club-a", requesterUserId: "account-member", kind: "NEW_PLAYER" });
+  const otherClubRequest = await submit({ clubId: "club-b", requesterUserId: "account-member", kind: "NEW_PLAYER" });
+  await claim();
+
+  for (const entry of [acceptedClubRequest, otherClubRequest]) {
+    const response = await review(request({ action: "REJECT" }), {
+      params: Promise.resolve({ id: entry.clubId, requestId: entry.id! }),
+    });
+    expect(response.status).toBe(200);
+  }
+
+  actor = { id: "account-member" };
+  const response = await discovery(new Request("http://localhost/api/clubs/join-requests?view=summary"));
+  expect(await response.json()).toEqual({
+    joinRequests: [{ club: { id: "club-b", name: "Club B" }, status: "REJECTED" }],
+  });
+  expect(await db.clubAdmissionRequest.findUnique({ where: { id: acceptedClubRequest.id! } }))
+    .toMatchObject({ status: "REJECTED" });
+});
+
 it("creates an account admission without creating sporting identity until approval", async () => {
   actor = { id: "account-member" };
   const first = await (await POST(request(newInput))).json();
