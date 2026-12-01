@@ -411,7 +411,7 @@ export async function PATCH(
         ((typeof gender === "string" && gender !== freshPlayer.gender) ||
           resolvedMixedState.mixedSideOverride !== freshPlayer.mixedSideOverride ||
           resolvedMixedState.partnerPreference !== freshPlayer.partnerPreference);
-      if ((changesCurrentPool || changesPairing) && freshSession.queuedMatch?.isAutomatic) {
+      if ((changesCurrentPool || changesPairing) && freshSession.queuedMatch?.isAutomatic && hasQueuedMatchUser(freshSession.queuedMatch, playerId)) {
         const where = { id: freshSession.queuedMatch.id, sessionId: sessionData.id, isAutomatic: true };
         const invalidated = freshSession.queuedMatch.requestedMatchType
           ? await markTypedQueuesForRefresh(tx, where)

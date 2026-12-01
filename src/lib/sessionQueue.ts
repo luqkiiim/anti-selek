@@ -7,7 +7,7 @@ export interface SessionQueuedMatchRecord {
   team1Player2Id: string;
   team2Player1Id: string;
   team2Player2Id: string;
-  createdAt: Date | string;
+  createdAt?: Date | string;
 }
 
 export function getQueuedMatchUserIds(

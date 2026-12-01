@@ -12,7 +12,8 @@ vi.mock("@/lib/prisma", () => ({
   prisma: { $transaction: mocks.transaction },
 }));
 
-vi.mock("@/lib/sessionSkipNext", () => ({
+vi.mock("@/lib/sessionSkipNext", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/sessionSkipNext")>(),
   consumeSkipNextMatches: mocks.consumeSkipNextMatches,
 }));
 

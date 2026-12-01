@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { SessionStatus, type MixedSide, type PlayerGender } from "@/types/enums";
 import { resolveMixedSideState } from "./mixedSide";
+import { hasQueuedMatchUser } from "./sessionQueue";
 import { markTypedQueuesForRefresh } from "./queuedMatchInvalidation";
 
 /** Never fall back to deprecated shared Player or Account pairing fields. */
@@ -22,7 +23,13 @@ export async function propagateClubPairingPreferencesToSessionsInTransaction(
     },
     select: {
       id: true, sessionId: true, gender: true, mixedSideOverride: true, partnerPreference: true,
-      session: { select: { autoQueueEnabled: true, queuedMatch: { select: { isAutomatic: true, requestedMatchType: true } } } },
+      session: { select: {
+        autoQueueEnabled: true,
+        queuedMatch: { select: {
+          id: true, isAutomatic: true, requestedMatchType: true,
+          team1Player1Id: true, team1Player2Id: true, team2Player1Id: true, team2Player2Id: true,
+        } },
+      } },
     },
   });
   const automaticQueueSessionIds: string[] = [];
@@ -31,8 +38,8 @@ export async function propagateClubPairingPreferencesToSessionsInTransaction(
     const state = resolveMixedSideState({ gender: seat.gender as PlayerGender, mixedSideOverride });
     const changed = state.mixedSideOverride !== seat.mixedSideOverride || state.partnerPreference !== seat.partnerPreference;
     if (changed) await tx.sessionPlayer.update({ where: { id: seat.id }, data: state });
-    // Any changed candidate can affect the best pairing, even outside the queued four.
-    if ((changed && seat.session.queuedMatch?.isAutomatic) || (seat.session.autoQueueEnabled && !seat.session.queuedMatch)) {
+    const queue = seat.session.queuedMatch;
+    if ((changed && queue?.isAutomatic && hasQueuedMatchUser(queue, playerId)) || (seat.session.autoQueueEnabled && !queue)) {
       if (seat.session.queuedMatch?.requestedMatchType) typedQueueSessionIds.push(seat.sessionId);
       else automaticQueueSessionIds.push(seat.sessionId);
     }

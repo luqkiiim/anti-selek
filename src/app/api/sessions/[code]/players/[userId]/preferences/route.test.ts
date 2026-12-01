@@ -241,12 +241,12 @@ describe("session player preference route", () => {
     expect(mocks.queuedMatchDeleteMany).not.toHaveBeenCalled();
   });
 
-  it("replans an automatic queue after an idle group change", async () => {
+  it("replans an automatic queue after a queued player changes group", async () => {
     const queuedMatch = {
       id: "queue-1",
       createdAt: new Date("2026-08-23T00:00:00.000Z"),
       isAutomatic: true,
-      team1Player1Id: "player-2",
+      team1Player1Id: "player-1",
       team1Player2Id: "player-3",
       team2Player1Id: "player-4",
       team2Player2Id: "player-5",
@@ -305,7 +305,7 @@ describe("session player preference route", () => {
     expect(body).not.toHaveProperty("needsMoreRest");
   });
 
-  it.each([true, false])("updates mixed side during a live match and replans only automatic queues (automatic=%s)", async isAutomatic => {
+  it.each([true, false])("updates mixed side during a live match without disturbing the waiting lineup (automatic=%s)", async isAutomatic => {
     const queuedMatch = { id: "queue-1", isAutomatic, team1Player1Id: "player-2", team1Player2Id: "player-3", team2Player1Id: "player-4", team2Player2Id: "player-5" };
     mocks.sessionFindUnique.mockResolvedValue({
       id: "session-1", clubId: "community-1", status: SessionStatus.ACTIVE,
@@ -315,8 +315,8 @@ describe("session player preference route", () => {
     const response = await patchPreferences({ mixedSideOverride: "LOWER" });
     expect(response.status).toBe(200);
     expect(mocks.sessionPlayerUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ mixedSideOverride: "LOWER" }) }));
-    expect(mocks.queuedMatchDeleteMany).toHaveBeenCalledTimes(isAutomatic ? 1 : 0);
-    expect(mocks.tryRebuildAutomaticQueuedMatchForSessionId).toHaveBeenCalledTimes(isAutomatic ? 1 : 0);
+    expect(mocks.queuedMatchDeleteMany).not.toHaveBeenCalled();
+    expect(mocks.tryRebuildAutomaticQueuedMatchForSessionId).not.toHaveBeenCalled();
   });
 
   it("keeps the latest club pairing if it changes before a group edit obtains the writer", async () => {

@@ -401,40 +401,6 @@ describe("queued player-group lifecycle", () => {
     expect(result.isAutomatic).toBe(true);
   });
 
-  it("uses the same Social acceptance gate when rebuilding an automatic queue", async () => {
-    const oldQueue = queueRecord({ isAutomatic: true });
-    const socialSession = sessionRecord({
-      type: SessionType.SOCIAL_MIX,
-      mode: SessionMode.MIXICANO,
-      poolsEnabled: false,
-      queuedMatch: oldQueue,
-    });
-    const tx = createTransactionMock();
-    tx.session.findUnique.mockResolvedValue({
-      poolsEnabled: false,
-      type: SessionType.SOCIAL_MIX,
-      mode: SessionMode.MIXICANO,
-    });
-    mocks.transaction.mockImplementation(async (callback) => callback(tx));
-    mocks.loadSessionRecordById.mockResolvedValue(socialSession);
-    mocks.selectSingleCourtMatchRespectingSkips.mockReturnValue({
-      selection: socialQueueSelection(),
-      consumedSkipUserIds: [],
-    });
-
-    const result = await tryRebuildAutomaticQueuedMatchForSessionId("session-1");
-
-    const selectorOptions = mocks.selectSingleCourtMatchRespectingSkips.mock.calls[0]?.[0] as {
-      sessionData: { type: SessionType };
-      socialPriorityPolicy?: string;
-    };
-    expect(selectorOptions.sessionData.type).toBe(SessionType.SOCIAL_MIX);
-    expect(selectorOptions.socialPriorityPolicy).toBe("courtmate-beneficial-rescue");
-    const metadata = JSON.parse(tx.queuedMatch.update.mock.calls[0][0].data.matchmakingReasonJson);
-    expect(metadata.socialPolicyDecision).toEqual(socialCandidateDecision);
-    expect(result?.isAutomatic).toBe(true);
-  });
-
   it("rejects an automatic queue when a selected player's group changes before persistence", async () => {
     const tx = createTransactionMock();
     tx.sessionPlayer.findMany.mockResolvedValue([
@@ -477,45 +443,13 @@ describe("queued player-group lifecycle", () => {
     });
   });
 
-  it("reselects and replaces a stale automatic queue with a fresh snapshot", async () => {
-    const oldQueue = queueRecord({
-      team1Player1Id: "a1",
-      team1Player2Id: "b1",
-      team2Player1Id: "a2",
-      team2Player2Id: "b2",
-      courtGroupType: CourtGroupType.OPEN_OVERFLOW,
-      poolASeatCount: 3,
-      poolBSeatCount: 1,
-      isAutomatic: true,
-    });
-    const session = sessionRecord({ queuedMatch: oldQueue });
-    const tx = createTransactionMock();
-    mocks.transaction.mockImplementation(async (callback) => callback(tx));
-    mocks.loadSessionRecordById.mockResolvedValue(session);
-
-    const result = await tryRebuildAutomaticQueuedMatchForSessionId(
-      "session-1"
-    );
-
-    expect(tx.queuedMatch.update).toHaveBeenCalledWith({
-      where: { id: "queue-1" },
-      data: expect.objectContaining({
-        team1Player1Id: "a3",
-        team1Player2Id: "b3",
-        team2Player1Id: "a4",
-        team2Player2Id: "b4",
-        courtGroupType: CourtGroupType.CROSSOVER,
-        poolASeatCount: 2,
-        poolBSeatCount: 2,
-        isAutomatic: true,
-      }),
-    });
-    expect(result).toMatchObject({
-      courtGroupType: CourtGroupType.CROSSOVER,
-      poolASeatCount: 2,
-      poolBSeatCount: 2,
-      isAutomatic: true,
-    });
+  it("keeps an existing automatic queue when another candidate gains priority", async () => {
+    const oldQueue = queueRecord({ isAutomatic: true });
+    mocks.loadSessionRecordById.mockResolvedValue(sessionRecord({ queuedMatch: oldQueue }));
+    const result = await tryRebuildAutomaticQueuedMatchForSessionId("session-1");
+    expect(result?.id).toBe(oldQueue.id);
+    expect(mocks.selectSingleCourtMatchRespectingSkips).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
   it("applies a replaced manual-queue player's pending group", async () => {

@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   createMatchesForAssignments: vi.fn(),
   createQueuedMatchAssignment: vi.fn(),
   selectAutomaticMatchForSession: vi.fn(),
-  buildMatchmakingState: vi.fn(),
+  getQueuedMatchAssignmentVersion: vi.fn(),
   validateManualMatchRequest: vi.fn(),
   getInterclubTeamClubIdsForPartition: vi.fn(),
 }));
@@ -30,14 +30,11 @@ vi.mock("@/lib/playerGroupPreferences", () => ({
 vi.mock("@/app/api/sessions/[code]/generate-match/assignments", () => ({
   createMatchesForAssignments: mocks.createMatchesForAssignments,
   createQueuedMatchAssignment: mocks.createQueuedMatchAssignment,
+  getQueuedMatchAssignmentVersion: mocks.getQueuedMatchAssignmentVersion,
 }));
 
 vi.mock("@/app/api/sessions/[code]/queue-match/shared", () => ({
   selectAutomaticMatchForSession: mocks.selectAutomaticMatchForSession,
-}));
-
-vi.mock("@/app/api/sessions/[code]/generate-match/selection", () => ({
-  buildMatchmakingState: mocks.buildMatchmakingState,
 }));
 
 vi.mock("@/app/api/sessions/[code]/generate-match/manual", () => ({
@@ -79,9 +76,6 @@ const partition = {
 describe("automatic assignment after player-group queue changes", () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => mock.mockReset());
-    mocks.buildMatchmakingState.mockResolvedValue({
-      busyPlayerIds: new Set<string>(),
-    });
     mocks.getInterclubTeamClubIdsForPartition.mockReturnValue({});
     mocks.applyPendingPlayerGroupChangesInTransaction.mockResolvedValue({
       appliedCount: 0,

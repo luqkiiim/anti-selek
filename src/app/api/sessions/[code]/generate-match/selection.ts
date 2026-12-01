@@ -1258,22 +1258,6 @@ function selectClubPlaySingleCourtMatch({
   throw new GenerateMatchError(400, `No valid pairing found for current ${getSessionModeLabel(getMatchmakerSessionMode(options.sessionData))} session rules.`);
 }
 
-/** An automatic reservation has no entitlement to a turn after the roster changes. */
-export function selectClubPlayReservationIfAdmissible({
-  partitionKey, consumedSkipUserIds, ...options
-}: Parameters<typeof selectClubPlayBatch>[0] & {
-  partitionKey: string;
-  consumedSkipUserIds: readonly string[];
-  selectionContext: ClubPlaySelectionContext;
-}) {
-  if (options.searchBudget?.isExpired() || !options.selectionContext.balanceGuardrail.baselineCertified) return null;
-  return selectClubPlayBatch({
-    ...options,
-    rankedCandidates: filterRankedCandidatesByExcludedUserIds(options.rankedCandidates, new Set(consumedSkipUserIds)),
-    requiredPartitionKey: partitionKey,
-  })?.selections[0] ?? null;
-}
-
 /** Level evaluates complete schedules together, before any court is committed. */
 function selectLevelBatch({
   rankedCandidates,

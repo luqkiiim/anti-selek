@@ -523,7 +523,7 @@ describe("finalizeMatchResult", () => {
     });
   });
 
-  it("applies deferred groups on completion and signals automatic queue invalidation", async () => {
+  it("applies a finished player’s deferred group and keeps the waiting teams", async () => {
     const storedMatch = {
       id: "match-1",
       team1Score: 21,
@@ -574,17 +574,8 @@ describe("finalizeMatchResult", () => {
       },
       data: { pool: SessionPool.B, pendingPool: null },
     });
-    expect(tx.queuedMatch.deleteMany).toHaveBeenCalledWith({
-      where: {
-        id: "queue-1",
-        sessionId: "session-1",
-        isAutomatic: true,
-      },
-    });
-    expect(result).toEqual({
-      ...storedMatch,
-      automaticQueueInvalidated: true,
-    });
+    expect(tx.queuedMatch.deleteMany).not.toHaveBeenCalled();
+    expect(result).toEqual(storedMatch);
   });
 });
 

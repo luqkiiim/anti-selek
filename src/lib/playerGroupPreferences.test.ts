@@ -232,7 +232,7 @@ describe("player group preference propagation", () => {
     });
   });
 
-  it("invalidates an automatic queue when a deferred group becomes current", async () => {
+  it("keeps the automatic queue when a player outside it changes group", async () => {
     const queuedMatchDeleteMany = vi.fn().mockResolvedValue({ count: 1 });
     const tx = {
       sessionPlayer: {
@@ -259,13 +259,7 @@ describe("player group preference propagation", () => {
       { sessionId: "session-1", userIds: ["player-1"] }
     );
 
-    expect(result.automaticQueueInvalidated).toBe(true);
-    expect(queuedMatchDeleteMany).toHaveBeenCalledWith({
-      where: {
-        id: "queue-1",
-        sessionId: "session-1",
-        isAutomatic: true,
-      },
-    });
+    expect(result.automaticQueueInvalidated).toBe(false);
+    expect(queuedMatchDeleteMany).not.toHaveBeenCalled();
   });
 });

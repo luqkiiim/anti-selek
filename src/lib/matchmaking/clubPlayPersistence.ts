@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { getGuestRatingsByUserId } from "@/lib/guestRating";
+import { consumeSkipNextMatches } from "@/lib/sessionSkipNext";
 import { getEffectiveMixedSide } from "@/lib/mixedSide";
 import { withSessionProfileRatings } from "@/lib/sessionProfileIdentity";
 import { getEffectiveSessionType, getSessionSettings } from "@/lib/sessionSettings";
@@ -94,6 +95,30 @@ function parseReason(reason?: string | null): Record<string, unknown> | null {
 
 export function isAutomaticClubPlayReason(reason?: string | null) {
   return parseReason(reason)?.source === "club-play";
+}
+
+/** A skip counts only when the game it was skipped for actually starts. */
+export async function recordClubPlayQueueSkips(
+  tx: Prisma.TransactionClient, sessionId: string, reason: string | null, skippedIds: string[],
+) {
+  const parsed = skippedIds.length ? parseReason(reason) : null;
+  if (parsed?.source !== "club-play") return reason;
+  const queuedSkips = await tx.sessionPlayer.findMany({
+    where: { sessionId, playerId: { in: skippedIds }, skipNextMatchAt: { not: null } },
+    select: { playerId: true, skipNextMatchAt: true },
+  });
+  return JSON.stringify({ ...parsed, queuedSkips });
+}
+
+export async function consumeClubPlayQueueSkips(tx: Prisma.TransactionClient, sessionId: string, reason?: string | null) {
+  const parsed = parseReason(reason);
+  if (parsed?.source !== "club-play" || !Array.isArray(parsed.queuedSkips)) return;
+  for (const skip of parsed.queuedSkips) {
+    if (typeof skip?.playerId !== "string" || typeof skip.skipNextMatchAt !== "string") continue;
+    const requestedAt = new Date(skip.skipNextMatchAt);
+    if (Number.isNaN(requestedAt.getTime())) continue;
+    await consumeSkipNextMatches(tx, { sessionId, userIds: [skip.playerId], requestedAt });
+  }
 }
 
 /** Re-read the inputs after the shared transaction has acquired the database writer. */

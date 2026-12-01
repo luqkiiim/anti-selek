@@ -10,7 +10,7 @@ import { parseMatchmakingReasonJson } from "@/lib/matchmaking/matchReason";
 import { resolveSocialHistoryReasonJson } from "@/lib/matchmaking/socialHistoryPersistence";
 import { isBalancedMatchTypeSourceCurrent } from "@/lib/matchmaking/balancedMatchTypePersistence";
 import { hasLevelMatch3Commitment, isLevelMatchTypeSourceCurrent } from "@/lib/matchmaking/levelMatchPersistence";
-import { isAutomaticClubPlayReason, isClubPlayDecisionCurrent } from "@/lib/matchmaking/clubPlayPersistence";
+import { consumeClubPlayQueueSkips, isClubPlayDecisionCurrent } from "@/lib/matchmaking/clubPlayPersistence";
 import { applyPendingPlayerGroupChangesInTransaction } from "@/lib/playerGroupPreferences";
 import { classifyCourtGroupSnapshot } from "@/lib/playerGroups";
 import { buildSessionPoolMap } from "@/lib/sessionPools";
@@ -498,7 +498,6 @@ export async function createQueuedMatchAssignment({
   poolASeatCount,
   poolBSeatCount,
   isAutomatic,
-  consumeSkipNextUserIds,
   previousQueue,
 }: {
   sessionId: string;
@@ -513,7 +512,6 @@ export async function createQueuedMatchAssignment({
   poolASeatCount?: number | null;
   poolBSeatCount?: number | null;
   isAutomatic?: boolean;
-  consumeSkipNextUserIds?: string[];
   previousQueue?: ReturnType<typeof getQueuedMatchAssignmentVersion>;
 }) {
   return sessionMatchMutationTransaction(prisma, sessionId, actor, async (tx) => {
@@ -526,17 +524,13 @@ export async function createQueuedMatchAssignment({
           partition.team2[1],
         ],
       },
-    ], { allowQueuedPlayers: true });
+    ], { allowQueuedPlayers: true, strictAvailability: isAutomatic });
 
     if (isSideSpecificCourtCreateType(previousQueue?.requestedMatchType)) {
       if (previousQueue.refreshToken) throw new GenerateMatchError(409, "The queued match is being refreshed. Try again.");
       await assertDoublesPlayersEligible(tx, sessionId, partition, previousQueue.requestedMatchType);
     }
 
-    if (isAutomaticClubPlayReason(matchmakingReasonJson) &&
-      !await isClubPlayDecisionCurrent(tx, sessionId, [{ matchmakingReasonJson }], true)) {
-      throw new GenerateMatchError(409, "The roster or match assignments changed. Please retry matchmaking.");
-    }
     const removedQueue = await tx.queuedMatch.deleteMany({
       where: {
         id: queuedMatchId,
@@ -567,10 +561,7 @@ export async function createQueuedMatchAssignment({
       preserveCommitmentSnapshot: true,
     });
 
-    await consumeSkipNextMatches(tx, {
-      sessionId,
-      userIds: consumeSkipNextUserIds ?? [],
-    });
+    if (isAutomatic) await consumeClubPlayQueueSkips(tx, sessionId, matchmakingReasonJson);
 
     return match;
   });

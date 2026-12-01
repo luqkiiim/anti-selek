@@ -13,8 +13,8 @@ import {
   createQueuedMatchAssignment,
   getQueuedMatchAssignmentVersion,
 } from "@/app/api/sessions/[code]/generate-match/assignments";
-import { buildMatchmakingState } from "@/app/api/sessions/[code]/generate-match/selection";
-import { assignAutomaticClubPlayQueue, repairTypedQueuedMatch, selectAutomaticMatchForSession } from "@/app/api/sessions/[code]/queue-match/shared";
+import { getBusyPlayerIds } from "@/lib/matchmaking/busyFilter";
+import { repairTypedQueuedMatch, selectAutomaticMatchForSession } from "@/app/api/sessions/[code]/queue-match/shared";
 import { validateManualMatchRequest } from "@/app/api/sessions/[code]/generate-match/manual";
 import { GenerateMatchError, loadSessionRecordById } from "@/app/api/sessions/[code]/generate-match/shared";
 import { getInterclubTeamClubIdsForPartition } from "@/app/api/sessions/[code]/generate-match/interclub";
@@ -52,7 +52,7 @@ export async function autoAssignQueuedMatch(
     return { autoAssignedMatch: null, queuedMatchCleared: false };
   }
   const clubPlay = getEffectiveSessionType(record) === SessionType.CLUB_PLAY;
-  const sessionData = withLegacySportingAliases(clubPlay
+  const sessionData = withLegacySportingAliases(clubPlay && !record.queuedMatch && options?.generateIfMissing
     ? { ...record, players: await withSessionProfileRatings(prisma, record, record.players) }
     : record);
 
@@ -126,21 +126,7 @@ export async function autoAssignQueuedMatch(
   if (!targetCourt) {
     return { autoAssignedMatch: null, queuedMatchCleared: false };
   }
-  if (clubPlay && sessionData.queuedMatch.isAutomatic) {
-    try {
-      const autoAssignedMatch = await assignAutomaticClubPlayQueue(sessionData, targetCourt.id);
-      return { autoAssignedMatch, queuedMatchCleared: false };
-    } catch (error) {
-      if (canDeferQueueAssignment(error)) {
-        return { autoAssignedMatch: null, queuedMatchCleared: false };
-      }
-      throw error;
-    }
-  }
-
-  const { busyPlayerIds } = await buildMatchmakingState(sessionData, {
-    reserveQueuedPlayers: false,
-  });
+  const busyPlayerIds = getBusyPlayerIds(sessionData.matches);
   const partition = {
     team1: [
       sessionData.queuedMatch.team1Player1Id,
@@ -165,13 +151,12 @@ export async function autoAssignQueuedMatch(
     teamClubIds = getInterclubTeamClubIdsForPartition(sessionData, partition);
   } catch (error) {
     if (error instanceof GenerateMatchError) {
-      await prisma.$transaction(async (tx) => {
+      const cleared = await prisma.$transaction(async (tx) => {
         const deletedQueuedMatch = await tx.queuedMatch.deleteMany({
           where: {
             id: sessionData.queuedMatch!.id,
             sessionId,
-            ...(clubPlay || sessionData.queuedMatch!.requestedMatchType
-              ? getQueuedMatchAssignmentVersion(sessionData.queuedMatch!) : {}),
+            ...getQueuedMatchAssignmentVersion(sessionData.queuedMatch!),
           },
         });
         if (
@@ -183,10 +168,11 @@ export async function autoAssignQueuedMatch(
             userIds: getQueuedMatchUserIds(sessionData.queuedMatch),
           });
         }
+        return deletedQueuedMatch.count > 0;
       });
       return {
         autoAssignedMatch: null,
-        queuedMatchCleared: true,
+        queuedMatchCleared: cleared,
         ...(sessionData.queuedMatch.requestedMatchType ? { skipQueueRefill: true } : {}),
       };
     }
@@ -206,12 +192,11 @@ export async function autoAssignQueuedMatch(
       poolASeatCount: sessionData.queuedMatch.poolASeatCount,
       poolBSeatCount: sessionData.queuedMatch.poolBSeatCount,
       isAutomatic: sessionData.queuedMatch.isAutomatic,
-      ...(clubPlay || sessionData.queuedMatch.requestedMatchType
-        ? { previousQueue: getQueuedMatchAssignmentVersion(sessionData.queuedMatch) } : {}),
+      previousQueue: getQueuedMatchAssignmentVersion(sessionData.queuedMatch),
     });
     return { autoAssignedMatch, queuedMatchCleared: false };
   } catch (error) {
-    if ((clubPlay || sessionData.queuedMatch.requestedMatchType) && canDeferQueueAssignment(error)) {
+    if (canDeferQueueAssignment(error)) {
       return { autoAssignedMatch: null, queuedMatchCleared: false };
     }
     throw error;

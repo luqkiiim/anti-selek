@@ -33,10 +33,12 @@ export async function consumeSkipNextMatches(
     sessionId,
     userIds,
     consumedAt = new Date(),
+    requestedAt,
   }: {
     sessionId: string;
     userIds: readonly string[];
     consumedAt?: Date;
+    requestedAt?: Date;
   }
 ) {
   const uniqueUserIds = Array.from(new Set(userIds));
@@ -49,7 +51,7 @@ export async function consumeSkipNextMatches(
     where: {
       sessionId,
       playerId: { in: uniqueUserIds },
-      skipNextMatchAt: { not: null },
+      skipNextMatchAt: requestedAt ?? { not: null },
     },
     data: {
       skipNextMatchAt: null,

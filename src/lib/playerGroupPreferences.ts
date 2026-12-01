@@ -156,7 +156,7 @@ export async function propagatePreferredPoolToClubSessionsInTransaction(
     }
 
     if (
-      (changesCurrentPool && queuedMatch?.isAutomatic) ||
+      (changesCurrentPool && queuedMatch?.isAutomatic && hasQueuedMatchUser(queuedMatch, playerId)) ||
       (player.session.autoQueueEnabled && !queuedMatch)
     ) {
       if (queuedMatch?.requestedMatchType) typedQueueSessionIds.add(player.sessionId);
@@ -271,8 +271,8 @@ export async function applyPendingPlayerGroupChangesInTransaction(
 
   let automaticQueueInvalidated = false;
   if (
-    applicablePlayers.length > 0 &&
     queuedMatch?.isAutomatic &&
+    applicablePlayers.some(player => hasQueuedMatchUser(queuedMatch, player.playerId)) &&
     tx.queuedMatch?.deleteMany
   ) {
     const where = { id: queuedMatch.id, sessionId, isAutomatic: true };

@@ -518,10 +518,11 @@ describe("doubles match selection", () => {
     expect(await prisma.queuedMatch.findUnique({ where: { sessionId: f.sessionId } })).toEqual(queued);
   });
 
-  it("keeps the requested side when Club Play reselects players at court opening", async () => {
+  it("keeps the requested doubles lineup when a Club Play court opens", async () => {
     const f = await setup(4, 4, true);
     const queued = await f.postQueue({ matchType: "WOMENS" });
-    expect(queued.status, await queued.text()).toBe(200);
+    const { queuedMatch } = await queued.json();
+    expect(queued.status).toBe(200);
     await prisma.match.update({ where: { id: f.current.id }, data: { status: MatchStatus.COMPLETED, completedAt: new Date() } });
     await prisma.court.update({ where: { id: f.courtId }, data: { currentMatchId: null } });
     const assigned = await POST_ASSIGN_QUEUE(new Request(`http://localhost/api/sessions/${f.code}/queue-match/assign`, {
@@ -529,7 +530,7 @@ describe("doubles match selection", () => {
     }), f.params);
     const payload = await assigned.json();
     expect(assigned.status, JSON.stringify(payload)).toBe(200);
-    expect(getSelectedIds(payload).sort()).toEqual(f.lower.sort());
+    expect(getSelectedIds(payload)).toEqual(getSelectedIds(queuedMatch));
     expect(await prisma.queuedMatch.findUnique({ where: { sessionId: f.sessionId } })).toBeNull();
   });
 });
@@ -571,7 +572,7 @@ describe("Club Play assignments", () => {
     expect(rows.every((row) => row.courtGroupType === null && row.status === MatchStatus.IN_PROGRESS)).toBe(true);
   });
 
-  it("replaces a stale automatic reservation before starting the queued game", async () => {
+  it("assigns the saved teams even when other players have played fewer games", async () => {
     const { sessionId, code, playerIds } = await setup([1, 1, 1, 1, 0, 0, 0, 0]);
     await prisma.queuedMatch.create({ data: {
       sessionId, isAutomatic: true, team1Player1Id: playerIds[0], team1Player2Id: playerIds[1],
@@ -582,36 +583,35 @@ describe("Club Play assignments", () => {
     }), { params: Promise.resolve({ code }) });
     const payload = await response.json();
     expect(response.status, JSON.stringify(payload)).toBe(200);
-    expect(getSelectedIds(payload).sort()).toEqual(playerIds.slice(4).sort());
+    expect(getSelectedIds(payload)).toEqual(playerIds.slice(0, 4));
     expect(await prisma.queuedMatch.findUnique({ where: { sessionId } })).toBeNull();
     expect(await prisma.match.count({ where: { sessionId, status: MatchStatus.IN_PROGRESS } })).toBe(1);
   });
 
-  it("replaces a fair and balanced reservation that repeats the same courtmates", async () => {
-    const { sessionId, code, clubId, courtIds, playerIds } = await setup(Array(8).fill(2), SessionMode.MEXICANO);
-    const ratings = [950, 960, 970, 980, 1000, 1010, 1020, 1030];
-    await prisma.clubMember.createMany({ data: playerIds.map((playerId, index) => ({ clubId, playerId, elo: ratings[index] })) });
-    const teams = (start: number) => ({
-      team1Player1Id: playerIds[start], team1Player2Id: playerIds[start + 3],
-      team2Player1Id: playerIds[start + 1], team2Player2Id: playerIds[start + 2],
-    });
-    const first = teams(0);
-    const second = teams(4);
-    await prisma.match.createMany({ data: [first, second, first, second].map((partition, index) => ({
-      ...partition, sessionId, courtId: courtIds[index % 2], status: MatchStatus.COMPLETED,
-      createdAt: new Date(index * 60_000), completedAt: new Date((index + 1) * 60_000),
-      team1Score: 21, team2Score: 18,
-    })) });
-    await prisma.queuedMatch.create({ data: { ...first, sessionId, isAutomatic: true } });
+  it("starts the exact Next up teams when the host saves the score", async () => {
+    const { sessionId, code, courtIds } = await setup(Array(9).fill(0));
+    await prisma.court.updateMany({ where: { id: { in: courtIds.slice(1) } }, data: { isActive: false } });
+    await prisma.session.update({ where: { id: sessionId }, data: { autoQueueEnabled: true } });
+    const { POST: postScore } = await import("@/app/api/matches/[id]/score/route");
+    const opening = await postGenerateMatch(code, { courtId: courtIds[0] });
+    expect(opening.status).toBe(200);
+    let { id, queuedMatch } = await opening.json();
 
-    const response = await POST_ASSIGN_QUEUE(new Request(`http://localhost/api/sessions/${code}/queue-match/assign`, {
-      method: "POST",
-    }), { params: Promise.resolve({ code }) });
-    const payload = await response.json();
-    expect(response.status, JSON.stringify(payload)).toBe(200);
-    const selected = getSelectedIds(payload);
-    expect(selected.some((id) => playerIds.slice(0, 4).includes(id))).toBe(true);
-    expect(selected.some((id) => playerIds.slice(4).includes(id))).toBe(true);
+    // At the second handoff, the players who just finished are eligible again.
+    for (let turn = 0; turn < 2; turn++) {
+      const expected = getSelectedIds(queuedMatch);
+      const response = await postScore(new Request(`http://localhost/api/matches/${id}/score`, {
+        method: "POST", body: JSON.stringify({ team1Score: 21, team2Score: 18, scoreRevision: 0 }),
+      }), { params: Promise.resolve({ id }) });
+      const saved = await response.json();
+      expect(response.status, saved.error).toBe(200);
+      expect(getSelectedIds(saved.autoAssignedMatch)).toEqual(expected);
+      const court = await prisma.court.findUniqueOrThrow({ where: { id: courtIds[0] }, include: { currentMatch: true } });
+      expect(court.currentMatchId).toBe(saved.autoAssignedMatch.id);
+      expect(getSelectedIds(court.currentMatch!)).toEqual(expected);
+      id = saved.autoAssignedMatch.id;
+      queuedMatch = saved.queuedMatch;
+    }
   });
 
   it("refuses a stale fairness decision even when its players and court remain free", async () => {
@@ -657,12 +657,14 @@ describe("Club Play assignments", () => {
     expect(await prisma.match.count({ where: { sessionId } })).toBe(1);
   });
 
-  it("honors a skip only when an automatic reservation starts a game", async () => {
+  it.each([false, true])("consumes only the skip used by the queued lineup (newer request: %s)", async (renewSkip) => {
     const { sessionId, playerIds, courtIds } = await setup([0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2]);
     const { loadSessionRecordById } = await import("./shared");
-    const { createQueuedMatchForSession, assignAutomaticClubPlayQueue } = await import("../queue-match/shared");
+    const { createQueuedMatchForSession } = await import("../queue-match/shared");
     const where = { sessionId_playerId: { sessionId, playerId: playerIds[0] } };
-    await prisma.sessionPlayer.update({ where, data: { skipNextMatchAt: new Date() } });
+    const originalSkip = new Date();
+    const newerSkip = new Date(originalSkip.getTime() + 1000);
+    await prisma.sessionPlayer.update({ where, data: { skipNextMatchAt: originalSkip } });
     await prisma.court.updateMany({ where: { id: { in: courtIds.slice(1) } }, data: { isActive: false } });
     const current = await prisma.match.create({ data: {
       sessionId, courtId: courtIds[0], status: MatchStatus.IN_PROGRESS,
@@ -671,28 +673,30 @@ describe("Club Play assignments", () => {
     } });
     await prisma.court.update({ where: { id: courtIds[0] }, data: { currentMatchId: current.id } });
     await createQueuedMatchForSession((await loadSessionRecordById(sessionId))!);
-    expect((await prisma.sessionPlayer.findUniqueOrThrow({ where })).skipNextMatchAt).not.toBeNull();
+    expect((await prisma.sessionPlayer.findUniqueOrThrow({ where })).skipNextMatchAt).toEqual(originalSkip);
+    if (renewSkip) await prisma.sessionPlayer.update({ where, data: { skipNextMatchAt: newerSkip } });
     await prisma.match.update({ where: { id: current.id }, data: { status: MatchStatus.COMPLETED, completedAt: new Date() } });
     await prisma.court.update({ where: { id: courtIds[0] }, data: { currentMatchId: null } });
-    const started = await assignAutomaticClubPlayQueue((await loadSessionRecordById(sessionId))!, courtIds[0]);
-    expect(getSelectedIds(started)).not.toContain(playerIds[0]);
+    const { autoAssignQueuedMatch } = await import("@/app/api/matches/_lib/autoAssignQueuedMatch");
+    const { autoAssignedMatch: started } = await autoAssignQueuedMatch(sessionId);
+    expect(getSelectedIds(started!)).not.toContain(playerIds[0]);
     expect(await prisma.sessionPlayer.findUniqueOrThrow({ where })).toMatchObject({
-      skipNextMatchAt: null, matchmakingMatchesCredit: 1,
+      skipNextMatchAt: renewSkip ? newerSkip : null, matchmakingMatchesCredit: renewSkip ? 0 : 1,
     });
   });
 
-  it("keeps a concurrently edited manual queue and rejects promotion of the old lineup", async () => {
+  it.each([true, false])("rejects promotion after a host edits the queue (automatic: %s)", async (isAutomatic) => {
     const { sessionId, playerIds, courtIds } = await setup(Array(8).fill(0));
     const { createQueuedMatchAssignment, getQueuedMatchAssignmentVersion } = await import("./assignments");
     const queue = await prisma.queuedMatch.create({ data: {
-      sessionId, team1Player1Id: playerIds[0], team1Player2Id: playerIds[1],
+      sessionId, isAutomatic, team1Player1Id: playerIds[0], team1Player2Id: playerIds[1],
       team2Player1Id: playerIds[2], team2Player2Id: playerIds[3],
     } });
     await prisma.queuedMatch.update({ where: { id: queue.id }, data: { team1Player1Id: playerIds[4] } });
     await expect(createQueuedMatchAssignment({
       courtId: courtIds[0], sessionId, queuedMatchId: queue.id,
       partition: { team1: [playerIds[0], playerIds[1]], team2: [playerIds[2], playerIds[3]] },
-      isAutomatic: false, previousQueue: getQueuedMatchAssignmentVersion(queue),
+      isAutomatic, previousQueue: getQueuedMatchAssignmentVersion(queue),
     })).rejects.toMatchObject({ status: 409 });
     expect(await prisma.match.count({ where: { sessionId } })).toBe(0);
     expect(await prisma.queuedMatch.findUnique({ where: { id: queue.id } })).toMatchObject({ team1Player1Id: playerIds[4] });
@@ -1132,7 +1136,7 @@ describe("generate match route integration", () => {
     expect(storedQueuedMatch?.matchmakingReasonJson).toEqual(expect.any(String));
   });
 
-  it("rebuilds an automatic queued match to include an arrival-priority player", async () => {
+  it("keeps the automatic queued lineup when a player arrives with priority", async () => {
     const prefix = `arrival-queue-${randomUUID().slice(0, 8)}`;
     const { clubId } = await createClubAdmin(prefix);
     const playerKeys = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "late"];
@@ -1197,8 +1201,7 @@ describe("generate match route integration", () => {
     const queuedMatch = await rebuildAutomaticQueuedMatchForSessionId(sessionId);
     const queuedIds = getSelectedIds(queuedMatch!);
 
-    expect(queuedIds).toContain(latePlayerId);
-    expect(new Set(queuedIds).size).toBe(4);
+    expect(queuedIds).toEqual(playerIds.slice(4, 8));
   });
 
   it("preserves a manual queued match when an arrival-priority player appears", async () => {

@@ -15,14 +15,12 @@ import {
 } from "@/app/api/sessions/[code]/generate-match/selection";
 import { GenerateMatchError, type GenerateMatchSession } from "@/app/api/sessions/[code]/generate-match/shared";
 import { canAttemptQueueWithinSearchBudget, usesGroupedMixedCapacityBudget } from "@/app/api/sessions/[code]/generate-match/queueBudget";
-import { selectAutomaticClubPlayQueueAssignment } from "@/app/api/sessions/[code]/queue-match/shared";
 import { calculateNoCatchUpMatchmakingCredit } from "./matchmakingCredit";
 import { getDoublesPartitions, isValidPartitionForMode } from "./v3/balance";
 import { isBalanceGuardrailAdmissible } from "./v3/balanceGuardrail";
 import { getExactPartitionKey } from "./v3/rematch";
 import { createMatchmakingSearchBudget, MatchmakingSearchBudgetExceededError } from "./v3/searchBudget";
 import type { V3BalanceGuardrail, V3DoublesPartition } from "./v3/types";
-import { getBusyPlayerIds } from "./busyFilter";
 import { analyzeReplayAdmission, type ReplayDecision } from "./clubPlayReplayAdmission";
 import { buildClubPlayDistributionTargets, parseClubPlayDistributionSnapshot } from "./ladder/clubPlayDistribution";
 import type { ClubPlaySelectionDiagnostics } from "./ladder/clubPlaySelection";
@@ -209,7 +207,7 @@ async function simulate(scenario: ScenarioId, policy: Policy, seed: number) {
   let started = 0, completed = 0, backToBack = 0, repeatExact = 0, severeCount = 0, avoidableSevere = 0;
   let boostedStarts = 0;
   let crossPool = 0, extremeHighLow = 0, unknownType = 0, unusedCourtMinutes = 0;
-  let queue: Assignment | null = null, queueCreated = 0, queueActivated = 0, queueCanceled = 0, queueRevalidatedToDifferentLineup = 0;
+  let queue: Assignment | null = null, queueCreated = 0, queueActivated = 0, queueCanceled = 0;
   let invalid = 0, fairness = 0, balance = 0, guardrailChecks = 0, exhausted = 0, fallback = 0, failed = 0;
   const failureReasons: Record<string, number> = {};
 
@@ -484,29 +482,8 @@ async function simulate(scenario: ScenarioId, policy: Policy, seed: number) {
       let open = courts.filter((court) => court.isActive && !court.currentMatchId);
       const needsReplacement = queue && queue.selection.ids.some((id) => !eligible(id));
       if (queue && (needsReplacement || open.length)) {
-        let toLaunch = needsReplacement ? null : queue;
-        if (policy === "club-play" && open.length) {
-          const start = performance.now();
-          try {
-            const { chosen, consumedSkipUserIds } = await selectAutomaticClubPlayQueueAssignment(session);
-            if (traceReplay && "clubPlayContext" in chosen && chosen.clubPlayContext) {
-              const { rankedCandidates } = getRankedCandidates(session, getBusyPlayerIds(session.matches));
-              replayDecisions.push({ minute, completed, action: "activate", available: replayCandidates(rankedCandidates),
-                selected: [chosen.partition], context: chosen.clubPlayContext });
-            }
-            const target = parseClubPlayDistributionSnapshot(clubPlayReason(chosen)?.clubPlayMatchType, chosen.partition);
-            if (!config.open && !target) invalid++;
-            toLaunch = { ...queue, selection: chosen, consumedSkipUserIds, target: target ?? undefined };
-            if (getExactPartitionKey(chosen.partition) !== getExactPartitionKey(queue.selection.partition)) queueRevalidatedToDifferentLineup++;
-          } catch (error) {
-            if (!(error instanceof GenerateMatchError) && !(error instanceof MatchmakingSearchBudgetExceededError)) throw error;
-            toLaunch = null;
-          } finally {
-            latencies.push({ elapsedMs: performance.now() - start, courts: 1, queue: true });
-          }
-        }
         session.queuedMatch = null;
-        if (toLaunch && launch(toLaunch, open[0], minute)) queueActivated++;
+        if (!needsReplacement && launch(queue, open[0], minute)) queueActivated++;
         else queueCanceled++;
         queue = null;
         open = open.filter((court) => !court.currentMatchId);
@@ -579,7 +556,7 @@ async function simulate(scenario: ScenarioId, policy: Policy, seed: number) {
   const expectedCount = Object.values(expected).reduce((sum, count) => sum + count, 0);
   return { scenario, policy, seed, horizon, activePlayers: players.length, completed, started, unfinished: active.size, unusedCourtMinutes,
     queue: { created: queueCreated, activated: queueActivated, canceled: queueCanceled,
-      revalidatedToDifferentLineup: queueRevalidatedToDifferentLineup, waitingAtHorizon: Number(Boolean(queue)) },
+      revalidatedToDifferentLineup: 0, waitingAtHorizon: Number(Boolean(queue)) },
     fairness: { spread, equallyEligible: equallyEligible.length, violations: fairness, backToBack,
       maxWait: max(individual.filter((p) => p.structurallyEligible).map((p) => p.maxWait)), p95Wait: p95([...metrics.values()].flatMap((p) => p.waits)),
       zeroStarts: individual.filter((p) => p.started === 0).map((p) => p.id),

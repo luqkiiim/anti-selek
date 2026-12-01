@@ -9,10 +9,7 @@ import { parseMatchmakingReasonJson } from "@/lib/matchmaking/matchReason";
 import { resolveSocialHistoryReasonJson } from "@/lib/matchmaking/socialHistoryPersistence";
 import { isBalancedMatchTypeSourceCurrent } from "@/lib/matchmaking/balancedMatchTypePersistence";
 import { hasLevelMatch3Commitment, isLevelMatchTypeSourceCurrent } from "@/lib/matchmaking/levelMatchPersistence";
-import { isAutomaticClubPlayReason, isClubPlayDecisionCurrent } from "@/lib/matchmaking/clubPlayPersistence";
-import { getExactPartitionKey } from "@/lib/matchmaking/v3/rematch";
-import { compareLevelVectors } from "@/lib/matchmaking/ladder/levelPolicy";
-import { getPendingSkipNextUserIds } from "@/lib/sessionSkipNext";
+import { isAutomaticClubPlayReason, isClubPlayDecisionCurrent, recordClubPlayQueueSkips } from "@/lib/matchmaking/clubPlayPersistence";
 import { getBalancedQueueDeferralReason } from "@/lib/matchmaking/balancedMatchTypeQueue";
 import { buildSocialSessionHistory } from "@/lib/matchmaking/socialSessionHistory";
 import { applyPendingPlayerGroupChangesInTransaction } from "@/lib/playerGroupPreferences";
@@ -33,12 +30,11 @@ import {
   ensureEnoughPlayers,
   filterRankedCandidatesByMatchType,
   getRankedCandidates,
-  selectClubPlayReservationIfAdmissible,
   selectReplacementMatchRespectingSkips,
   selectSingleCourtMatchRespectingSkips,
 } from "../generate-match/selection";
 import { resolveSocialCandidatePolicy } from "../generate-match/socialCandidateAcceptance";
-import { assertAssignmentsAvailable, assertDoublesPlayersEligible, createQueuedMatchAssignment, getQueuedMatchAssignmentVersion } from "../generate-match/assignments";
+import { assertAssignmentsAvailable, assertDoublesPlayersEligible, getQueuedMatchAssignmentVersion } from "../generate-match/assignments";
 import {
   GenerateMatchError,
   loadSessionRecord,
@@ -321,7 +317,7 @@ async function createQueuedMatchRecord({
           poolBSeatCount: groupSnapshot?.poolBSeatCount ?? null,
           isAutomatic,
           requestedMatchType,
-          matchmakingReasonJson: reasonJson,
+          matchmakingReasonJson: await recordClubPlayQueueSkips(tx, sessionId, reasonJson, consumeSkipNextUserIds),
         },
       });
 
@@ -423,57 +419,6 @@ export async function selectAutomaticMatchForSession(
   };
 }
 
-export async function selectAutomaticClubPlayQueueAssignment(sessionData: QueueSessionRecord) {
-  const queue = sessionData.queuedMatch;
-  if (!queue?.isAutomatic) throw new GenerateMatchError(409, "The automatic queue changed. Refresh and try again.");
-  const searchBudget = createMatchmakingSearchBudget();
-  const source = { ...sessionData, queuedMatch: null };
-  const { busyPlayerIds, playersById, rotationHistory } = await buildMatchmakingState(source);
-  const matchType = getRequestedMatchType(queue);
-  const rankedCandidates = getQueueCandidates(getRankedCandidates(source, busyPlayerIds), source, matchType);
-  const { selection, consumedSkipUserIds } = selectSingleCourtMatchRespectingSkips({
-    sessionData: source, playersById, rankedCandidates, rotationHistory, searchBudget, reshuffleSource: null,
-  });
-
-  const reservation: ManualMatchTeams = {
-    team1: [queue.team1Player1Id, queue.team1Player2Id],
-    team2: [queue.team2Player1Id, queue.team2Player2Id],
-  };
-  const partitionKey = getExactPartitionKey(reservation);
-  const pendingSkips = getPendingSkipNextUserIds(source.players);
-  const context = "clubPlayContext" in selection ? selection.clubPlayContext : undefined;
-  const keepCandidate = context &&
-    getExactPartitionKey(selection.partition) !== partitionKey &&
-    [...reservation.team1, ...reservation.team2].every((id) =>
-      !pendingSkips.has(id) && (!matchType || rankedCandidates.some((candidate) => candidate.userId === id))
-    );
-  const admitted = keepCandidate
-    ? selectClubPlayReservationIfAdmissible({
-        sessionData: source, rankedCandidates, playersById, requestedMatchCount: 1, partitionKey,
-        consumedSkipUserIds, searchBudget, selectionContext: context,
-      })
-    : null;
-  const freshRank = "clubPlayRank" in selection ? selection.clubPlayRank : undefined;
-  const reservedRank = admitted?.clubPlayRank;
-  const chosen = admitted && freshRank && reservedRank && compareLevelVectors(reservedRank, freshRank) <= 0
-    ? admitted : selection;
-  return { chosen, consumedSkipUserIds, queue };
-}
-
-export async function assignAutomaticClubPlayQueue(
-  sessionData: QueueSessionRecord,
-  courtId: string,
-  actor?: SessionMutationActor,
-) {
-  const { chosen, consumedSkipUserIds, queue } = await selectAutomaticClubPlayQueueAssignment(sessionData);
-  return createQueuedMatchAssignment({
-    sessionId: sessionData.id, actor, courtId, queuedMatchId: queue.id, partition: chosen.partition,
-    matchmakingReasonJson: chosen.matchmakingReasonJson, isAutomatic: true,
-    consumeSkipNextUserIds: consumedSkipUserIds,
-    previousQueue: getQueuedMatchAssignmentVersion(queue),
-  });
-}
-
 async function updateQueuedMatchRecord({
   sessionId,
   actor,
@@ -561,7 +506,7 @@ async function updateQueuedMatchRecord({
         poolBSeatCount: groupSnapshot?.poolBSeatCount ?? null,
         isAutomatic,
         ...(matchType ? { refreshToken: null } : {}),
-        matchmakingReasonJson: reasonJson,
+        matchmakingReasonJson: await recordClubPlayQueueSkips(tx, sessionId, reasonJson, consumeSkipNextUserIds),
       },
     });
 
@@ -943,68 +888,6 @@ async function tryRepairTypedQueue(
   }
 }
 
-async function tryRebuildAutomaticQueuedMatch(
-  loadSessionData: () => Promise<QueueSessionRecord | null>
-) {
-  const sessionData = await loadSessionData();
-  if (!sessionData || (isUpgradedCollaboration(sessionData) && sessionData.schedulingMode === "LINEUP")) {
-    return null;
-  }
-
-  if (!sessionData.queuedMatch) {
-    return tryRebuildQueuedMatch(loadSessionData);
-  }
-
-  if (sessionData.queuedMatch.refreshToken) {
-    return tryRepairTypedQueue(sessionData, loadSessionData);
-  }
-
-  if (!sessionData.queuedMatch.isAutomatic) {
-    return buildQueuedMatchResponse(sessionData, sessionData.queuedMatch);
-  }
-
-  if (await shouldSuppressAutomaticQueueCreation(sessionData)) {
-    return buildQueuedMatchResponse(sessionData, sessionData.queuedMatch);
-  }
-
-  const rebuildSessionData = {
-    ...sessionData,
-    queuedMatch: null,
-  };
-
-  const matchType = getRequestedMatchType(sessionData.queuedMatch);
-  try {
-    await ensureQueueSlotAvailable(rebuildSessionData);
-    const selection = await selectAutomaticMatchForSession(rebuildSessionData, undefined, matchType);
-    const queuedMatch = await updateQueuedMatchRecord({
-      sessionId: sessionData.id,
-      queuedMatchId: sessionData.queuedMatch.id,
-      previousQueue: sessionData.queuedMatch,
-      partition: selection.partition,
-      targetPool: selection.targetPool,
-      courtGroupType: selection.courtGroupType,
-      poolASeatCount: selection.poolASeatCount,
-      poolBSeatCount: selection.poolBSeatCount,
-      isAutomatic: true,
-      matchmakingReasonJson: selection.matchmakingReasonJson,
-      team1ClubId: selection.team1ClubId,
-      team2ClubId: selection.team2ClubId,
-      consumeSkipNextUserIds: selection.consumedSkipUserIds,
-    });
-
-    return buildQueuedMatchResponse(sessionData, queuedMatch);
-  } catch (error) {
-    if (error instanceof GenerateMatchError ||
-      (getEffectiveSessionType(sessionData) === SessionType.CLUB_PLAY && error instanceof MatchmakingSearchBudgetExceededError)) {
-      return matchType
-        ? getReadyQueuedMatchResponse(await loadSessionData())
-        : buildQueuedMatchResponse(sessionData, sessionData.queuedMatch);
-    }
-
-    throw error;
-  }
-}
-
 async function tryRebuildQueuedMatch(
   loadSessionData: () => Promise<QueueSessionRecord | null>,
   searchBudget?: MatchmakingSearchBudget,
@@ -1074,12 +957,6 @@ export async function tryRepairQueuedDoublesForSessionId(sessionId: string, acto
   return tryRepairTypedQueue({ ...sessionData, mutationActor: actor }, loadSessionData);
 }
 
-export async function tryRebuildAutomaticQueuedMatchForCode(code: string) {
-  return tryRebuildAutomaticQueuedMatch(() => loadSessionRecord(code));
-}
-
-export async function tryRebuildAutomaticQueuedMatchForSessionId(
-  sessionId: string
-) {
-  return tryRebuildAutomaticQueuedMatch(() => loadSessionRecordById(sessionId));
-}
+// Arrival and preference changes only fill an empty slot or repair an invalidated queue.
+export const tryRebuildAutomaticQueuedMatchForCode = tryRebuildQueuedMatchForCode;
+export const tryRebuildAutomaticQueuedMatchForSessionId = tryRebuildQueuedMatchForSessionId;

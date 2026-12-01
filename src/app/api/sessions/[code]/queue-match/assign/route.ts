@@ -7,12 +7,12 @@ import { getCourtDisplayLabel } from "@/lib/courtLabels";
 import { rankOpenCourtsForGroupType } from "@/lib/courtGroupRotation";
 import { prisma } from "@/lib/prisma";
 import { getSessionOperatorMembership } from "@/lib/sessionCollab";
-import { assignAutomaticClubPlayQueue, repairTypedQueuedMatch, tryRebuildQueuedMatchForSessionId } from "../shared";
+import { repairTypedQueuedMatch, tryRebuildQueuedMatchForSessionId } from "../shared";
 import { getEffectiveSessionType } from "@/lib/sessionSettings";
 import { SessionType } from "@/types/enums";
 import { createQueuedMatchAssignment, getQueuedMatchAssignmentVersion } from "../../generate-match/assignments";
 import { MatchmakingSearchBudgetExceededError } from "@/lib/matchmaking/v3/searchBudget";
-import { buildMatchmakingState } from "../../generate-match/selection";
+import { getBusyPlayerIds } from "@/lib/matchmaking/busyFilter";
 import {
   GenerateMatchError,
   assertFreePlayScheduling,
@@ -115,21 +115,7 @@ export async function POST(
     if (!targetCourt) {
       throw new GenerateMatchError(409, "No free court available for the queued match.");
     }
-    if (clubPlay && sessionData.queuedMatch.isAutomatic) {
-      const match = await assignAutomaticClubPlayQueue(sessionData, targetCourt.id, {
-        userId: session.user.id, isGlobalAdmin: !!session.user.isAdmin,
-      });
-      return sportingJson({
-        ...match,
-        courtId: targetCourt.id,
-        assignedCourt: { id: targetCourt.id, label: getCourtDisplayLabel(targetCourt) },
-        queuedMatch: await tryRebuildQueuedMatchForSessionId(sessionData.id),
-      });
-    }
-
-    const { busyPlayerIds } = await buildMatchmakingState(sessionData, {
-      reserveQueuedPlayers: false,
-    });
+    const busyPlayerIds = getBusyPlayerIds(sessionData.matches);
     const partition = {
       team1: [
         sessionData.queuedMatch.team1Player1Id,
@@ -167,8 +153,7 @@ export async function POST(
       poolASeatCount: sessionData.queuedMatch.poolASeatCount,
       poolBSeatCount: sessionData.queuedMatch.poolBSeatCount,
       isAutomatic: sessionData.queuedMatch.isAutomatic,
-      ...(clubPlay || sessionData.queuedMatch.requestedMatchType
-        ? { previousQueue: getQueuedMatchAssignmentVersion(sessionData.queuedMatch) } : {}),
+      previousQueue: getQueuedMatchAssignmentVersion(sessionData.queuedMatch),
     });
 
     return sportingJson({
