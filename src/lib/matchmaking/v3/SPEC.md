@@ -11,8 +11,11 @@ specification records behavioral invariants used by regression tests.
 - Honor explicit mandatory players and hard pairing, club and seat rules.
 - Minimize sorted effective match counts (`max(matchesPlayed, baseline)`), then
   arrival priority and structural schedule rank before starvation or entropy.
-- Late joiners and resumed players enter at the lowest eligible neutral
-  baseline, with fresh rest and arrival state; do not force catch-up.
+- Late joiners and players returning after missed games receive enough credit
+  to reach the median effective count of unpaused peers, rounded down. Use
+  the same player group and, in club vs club, the same represented club.
+  Preserve existing credit and real counts. Reset rest and grant one-time
+  arrival priority without inheriting any individual player's deficit.
 - Protect available overdue players using the full unpaused roster, even when
   ordinary cadence preference is off.
 - After fairness, arrival, structural schedule rank and starvation tie, Social

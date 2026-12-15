@@ -148,6 +148,25 @@ describe("guest route", () => {
     );
   });
 
+  it("compares a guest only with teammates in club vs club", async () => {
+    mocks.sessionFindUnique.mockResolvedValue({
+      id: "session-1",
+      clubId: "host",
+      collabFormat: "INTERCLUB",
+      sessionClubs: [{ clubId: "partner", role: "PARTNER", status: "ACCEPTED" }],
+      status: SessionStatus.ACTIVE,
+      mode: SessionMode.MEXICANO,
+    });
+    mocks.sessionPlayerFindMany.mockResolvedValue([]);
+
+    const response = await postGuest({ name: "Late Guest", representingClubId: "partner" });
+
+    expect(response.status).toBe(200);
+    expect(mocks.sessionPlayerFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { sessionId: "session-1", isPaused: false, representingClubId: "partner" },
+    }));
+  });
+
   it("uses the guest's group baseline in active grouped sessions", async () => {
     mocks.sessionFindUnique.mockResolvedValue({
       id: "session-1",

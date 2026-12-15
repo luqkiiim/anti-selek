@@ -202,6 +202,9 @@ export async function POST(
             where: {
               sessionId: sessionData.id,
               isPaused: false,
+              ...(isInterclubSession(sessionData)
+                ? { representingClubId: normalizedRepresentingClubId }
+                : {}),
               ...(sessionData.poolsEnabled ? { pool: targetPool } : {}),
             },
             select: {

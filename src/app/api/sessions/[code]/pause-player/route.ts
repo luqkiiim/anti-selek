@@ -8,6 +8,7 @@ import { calculateNoCatchUpMatchmakingCredit } from "@/lib/matchmaking/matchmaki
 import { applyPendingPlayerGroupChangesInTransaction } from "@/lib/playerGroupPreferences";
 import { prisma } from "@/lib/prisma";
 import { markTypedQueuesForRefresh } from "@/lib/queuedMatchInvalidation";
+import { isInterclubSession } from "@/lib/sessionCollabFormat";
 import { getSessionParticipantOwners } from "@/lib/sessionProfileIdentity";
 import {
   getSessionOperatorMembership,
@@ -71,7 +72,7 @@ export async function POST(
 
     const sessionData = await prisma.session.findUnique({
       where: { code },
-      select: { id: true, clubId: true, type: true, status: true, poolsEnabled: true },
+      select: { id: true, clubId: true, type: true, status: true, poolsEnabled: true, collabFormat: true },
     });
 
     if (!sessionData) {
@@ -117,6 +118,7 @@ export async function POST(
         matchesPlayed: true,
         matchmakingMatchesCredit: true,
         pool: true,
+        representingClubId: true,
       },
     });
 
@@ -208,6 +210,9 @@ export async function POST(
             sessionId: sessionData.id,
             playerId: { not: playerId },
             isPaused: false,
+            ...(isInterclubSession(sessionData)
+              ? { representingClubId: existingPlayer.representingClubId }
+              : {}),
             ...(sessionData.poolsEnabled ? { pool: existingPlayer.pool } : {}),
           },
           select: {

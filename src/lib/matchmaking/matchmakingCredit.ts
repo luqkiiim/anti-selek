@@ -16,6 +16,18 @@ export function getEffectiveActiveTimeBonusMs(player: MatchmakingCreditPlayer) {
   );
 }
 
+export function getRotationBaseline(effectiveCounts: readonly number[]) {
+  if (!effectiveCounts.length) return 0;
+
+  // A player who is behind should keep their own priority, without passing
+  // that deficit on to each arrival. Round a split median down to a whole game.
+  const counts = [...effectiveCounts].sort((a, b) => a - b);
+  const middle = Math.floor(counts.length / 2);
+  return counts.length % 2
+    ? counts[middle]
+    : Math.floor((counts[middle - 1] + counts[middle]) / 2);
+}
+
 export function calculateNoCatchUpMatchmakingCredit({
   player,
   activePlayers,
@@ -24,16 +36,6 @@ export function calculateNoCatchUpMatchmakingCredit({
   activePlayers: MatchmakingCreditPlayer[];
 }) {
   const currentCredit = Math.max(0, player.matchmakingMatchesCredit ?? 0);
-  if (activePlayers.length === 0) {
-    return currentCredit;
-  }
-
-  const targetEffectiveMatches = Math.min(
-    ...activePlayers.map((player) => getEffectiveMatchesPlayed(player))
-  );
-
-  return Math.max(
-    currentCredit,
-    Math.max(0, targetEffectiveMatches - player.matchesPlayed)
-  );
+  const baseline = getRotationBaseline(activePlayers.map(getEffectiveMatchesPlayed));
+  return Math.max(currentCredit, baseline - player.matchesPlayed);
 }

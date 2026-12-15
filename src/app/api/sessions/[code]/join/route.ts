@@ -236,17 +236,14 @@ export async function POST(
       sessionData.status === SessionStatus.ACTIVE
         ? calculateNoCatchUpMatchmakingCredit({
             player: { matchesPlayed: 0, matchmakingMatchesCredit: 0 },
-            activePlayers: sessionData.players
-              .filter(
-                (player) =>
-                  !player.isPaused &&
-                  (!sessionData.poolsEnabled ||
-                    getNormalizedSessionPool(player.pool) === targetPool)
-              )
-              .map((player) => ({
-                matchesPlayed: player.matchesPlayed,
-                matchmakingMatchesCredit: player.matchmakingMatchesCredit,
-              })),
+            activePlayers: sessionData.players.filter(
+              (player) =>
+                !player.isPaused &&
+                (!normalizedRepresentingClubId ||
+                  player.representingClubId === normalizedRepresentingClubId) &&
+                (!sessionData.poolsEnabled ||
+                  getNormalizedSessionPool(player.pool) === targetPool)
+            ),
           })
         : 0;
 

@@ -107,15 +107,19 @@ describe("pause player route", () => {
     vi.useRealTimers();
   });
 
-  it("credits a resumed player when another match completed while paused", async () => {
+  it("credits a returning player against their own club after games were missed", async () => {
     const now = new Date("2026-05-08T04:10:00.000Z");
     vi.useFakeTimers();
     vi.setSystemTime(now);
 
+    vi.mocked(prisma.session.findUnique).mockResolvedValue({
+      id: "session-1", status: "ACTIVE", collabFormat: "INTERCLUB",
+    } as never);
     vi.mocked(prisma.sessionPlayer.findUnique).mockResolvedValue({
       pausedAt: new Date("2026-05-08T04:00:00.000Z"),
       inactiveSeconds: 0,
-      matchesPlayed: 0,
+      representingClubId: "club-a",
+      matchesPlayed: 1,
       matchmakingMatchesCredit: 0,
     } as never);
     vi.mocked(prisma.match.findFirst).mockResolvedValue({
@@ -135,6 +139,11 @@ describe("pause player route", () => {
     });
 
     expect(response.status).toBe(200);
+    expect(prisma.sessionPlayer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ representingClubId: "club-a", isPaused: false }),
+      })
+    );
     expect(updateSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -144,7 +153,7 @@ describe("pause player route", () => {
           ladderEntryAt: now,
           arrivalPriorityAt: now,
           inactiveSeconds: { increment: 600 },
-          matchmakingMatchesCredit: 2,
+          matchmakingMatchesCredit: 3,
         }),
       })
     );

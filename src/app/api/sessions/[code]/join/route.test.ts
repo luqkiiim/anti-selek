@@ -49,7 +49,7 @@ describe("join exact local club profile", () => {
     state.reserve.mockReset().mockResolvedValue(0);
     state.update.mockReset().mockImplementation(async args => ({ ...state.session, courts: [], players: [{ ...args.data.players.create, player: { id: args.data.players.create.playerId, name: "Person", elo: 9999 } }] }));
     state.accepted = ["a", "b"];
-    Object.assign(state.session, { ratingPolicyVersion: 2, collaborationVersion: 1, status: SessionStatus.WAITING, mode: SessionMode.MEXICANO, poolsEnabled: false, players: [] });
+    Object.assign(state.session, { collabFormat: "FREE_PLAY", ratingPolicyVersion: 2, collaborationVersion: 1, status: SessionStatus.WAITING, mode: SessionMode.MEXICANO, poolsEnabled: false, players: [] });
     state.members = [member("pa", "a")]; state.seats = [];
     state.accesses = [{ clubId: "a", userId: "actor", status: "ACTIVE", role: "MEMBER" }, { clubId: "b", userId: "actor", status: "ACTIVE", role: "MEMBER" }];
   });
@@ -121,6 +121,20 @@ describe("join exact local club profile", () => {
     Object.assign(state.session, { status: SessionStatus.ACTIVE, poolsEnabled: true, players: [{ playerId: "waiting", pool: "B", matchesPlayed: 4, matchmakingMatchesCredit: 0, isPaused: false }] });
     expect((await post({ pool: "A" })).status).toBe(403);
     expect((await post()).status).toBe(200); expect(state.update.mock.calls[0][0].data.players.create).toMatchObject({ pool: "B", matchmakingMatchesCredit: 4, arrivalPriorityAt: expect.any(Date) });
+  });
+  it("uses the entrant's own rotation when the opposing club has played fewer games", async () => {
+    Object.assign(state.session, {
+      status: SessionStatus.ACTIVE,
+      collabFormat: "INTERCLUB",
+      players: ["a", "a", "b", "b", "b", "b"].map((clubId, index) => ({
+        playerId: `p${index}`, representingClubId: clubId, isPaused: false,
+        matchesPlayed: clubId === "a" ? 6 : 3, matchmakingMatchesCredit: 0,
+      })),
+    });
+    expect((await post()).status).toBe(200);
+    expect(state.update.mock.calls[0][0].data.players.create).toMatchObject({
+      representingClubId: "a", matchmakingMatchesCredit: 6,
+    });
   });
   it("rejects joining ended sessions and quick-access identities", async () => {
     state.session.status = SessionStatus.COMPLETED; expect((await post()).status).toBe(400);

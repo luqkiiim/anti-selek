@@ -23,13 +23,14 @@ function createPlayer(
 }
 
 describe("matchmaking v3 entry", () => {
-  it("uses the current lowest active effective band as the neutral baseline", () => {
+  it("uses the median effective count of available players", () => {
     const baseline = getNeutralMatchmakingBaseline(
       [
         createPlayer("A", { matchesPlayed: 4 }),
-        createPlayer("B", { matchesPlayed: 4, isPaused: true }),
+        createPlayer("B", { matchesPlayed: 1, isPaused: true }),
         createPlayer("C", { matchesPlayed: 2, matchmakingBaseline: 5 }),
         createPlayer("D", { matchesPlayed: 3, isBusy: true }),
+        createPlayer("E", { matchesPlayed: 1 }),
       ]
     );
 

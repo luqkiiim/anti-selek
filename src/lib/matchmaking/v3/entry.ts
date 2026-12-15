@@ -1,4 +1,5 @@
-import { buildActivePlayers, buildFairnessBands } from "./fairness";
+import { getRotationBaseline } from "../matchmakingCredit";
+import { buildActivePlayers } from "./fairness";
 
 import type { MatchmakerV3Player } from "./types";
 
@@ -11,9 +12,7 @@ export function getNeutralMatchmakingBaseline<T extends MatchmakerV3Player>(
   } = {}
 ) {
   const activePlayers = buildActivePlayers(players, { randomFn });
-  const lowestBand = buildFairnessBands(activePlayers)[0];
-
-  return lowestBand?.effectiveMatchCount ?? 0;
+  return getRotationBaseline(activePlayers.map((player) => player.effectiveMatchCount));
 }
 
 export function applyNeutralEntryBaseline<T extends MatchmakerV3Player>(

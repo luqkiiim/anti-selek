@@ -1,3 +1,4 @@
+import { calculateNoCatchUpMatchmakingCredit } from "@/lib/matchmaking/matchmakingCredit";
 import { buildSocialSessionHistory } from "@/lib/matchmaking/socialSessionHistory";
 import { describe, expect, it } from "vitest";
 import {
@@ -201,6 +202,69 @@ function getClubBPairLayout(selection: ReturnType<typeof selectBatchMatches>) {
     .sort()
     .join("|");
 }
+
+describe("rotation after joining or resuming", () => {
+  it.each([
+    { type: SessionType.POINTS, mode: SessionMode.MEXICANO },
+    { type: SessionType.ELO, mode: SessionMode.MIXICANO },
+    { type: SessionType.SOCIAL_MIX, mode: SessionMode.MIXICANO },
+    { type: SessionType.CLUB_PLAY, mode: SessionMode.MEXICANO },
+    { type: SessionType.CLUB_PLAY, mode: SessionMode.MIXICANO },
+  ])("does not inherit another player's deficit in $type / $mode", async (settings) => {
+    const regulars = Array.from({ length: 8 }, (_, index) =>
+      createSessionPlayer(`P${index}`, {
+        matchesPlayed: index === 0 ? 2 : 6,
+        gender: index < 4 ? PlayerGender.MALE : PlayerGender.FEMALE,
+      })
+    );
+    const entrant = createSessionPlayer("entrant");
+    entrant.matchmakingMatchesCredit = calculateNoCatchUpMatchmakingCredit({
+      player: entrant,
+      activePlayers: regulars,
+    });
+    entrant.arrivalPriorityAt = entrant.availableSince;
+    const sessionData = createSessionData({
+      ...settings,
+      players: [...regulars, entrant].map((seat) => ({
+        ...seat, playerId: seat.userId, player: seat.user,
+      })),
+      courts: [{ id: "court-first" }] as GenerateMatchSession["courts"],
+      respectPlayerRest: true,
+    });
+
+    async function nextCourt() {
+      const state = await buildMatchmakingState(sessionData);
+      const { rankedCandidates } = getRankedCandidates(sessionData, state.busyPlayerIds);
+      return selectBatchMatches({
+        ...state, sessionData, rankedCandidates, requestedMatchCount: 1, randomFn: () => 0.25,
+      }).selections[0];
+    }
+
+    const first = await nextCourt();
+    expect(first.ids).toContain("entrant");
+    const completedAt = new Date("2026-04-04T00:10:00Z");
+    sessionData.matches.push(createMatch("first", {
+      status: MatchStatus.COMPLETED,
+      team1: first.partition.team1,
+      team2: first.partition.team2,
+      createdAt: entrant.joinedAt,
+      completedAt,
+      team1Score: 21,
+      team2Score: 14,
+      winnerTeam: 1,
+    }));
+    for (const player of sessionData.players) {
+      if (!first.ids.includes(player.userId)) continue;
+      player.matchesPlayed++;
+      player.arrivalPriorityAt = null;
+      player.availableSince = completedAt;
+    }
+
+    const second = await nextCourt();
+    expect(second.ids).toContain("P0");
+    expect(second.ids).not.toContain("entrant");
+  });
+});
 
 describe("generate-match race regressions", () => {
   it("includes active and queued commitments once in composition history", () => {

@@ -293,7 +293,10 @@ export function assertSocialGeneralizationReport(report, { scenarioId, seeds, mo
         const prior = state.get(id) ?? { credit: 0, paused: false, pauseAt: null };
         if (e.type === "join" || prior.pauseAt !== null && n > prior.pauseAt) {
           const population = [...state.entries()].filter(([otherId, value]) => otherId !== id && !value.paused).map(([otherId, value]) => count(otherId) + value.credit);
-          const next = Math.max(prior.credit, (population.length ? Math.min(...population) : count(id)) - count(id));
+          population.sort((a, b) => a - b);
+          const lower = population[Math.floor((population.length - 1) / 2)] ?? 0;
+          const upper = population[Math.floor(population.length / 2)] ?? 0;
+          const next = Math.max(prior.credit, Math.floor((lower + upper) / 2) - count(id));
           expectedChanges.push({ userId: id, priorCredit: prior.credit, nextCredit: next });
           prior.credit = next;
         }
