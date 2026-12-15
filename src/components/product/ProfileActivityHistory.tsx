@@ -13,7 +13,7 @@ type Props = {
   onOpenMatch: (match: PlayerProfileMatchHistoryEntry) => void;
 };
 export function ProfileActivityHistory({ profile, ownerName, onOpen, onOpenMatch }: Props) {
-  const [view, setView] = useState<"sessions" | "matches">("sessions");
+  const [view, setView] = useState<"sessions" | "matches">(profile.latestSession ? "sessions" : "matches");
   const controls = <div className="profile-chart-tabs" role="group" aria-label="History view">
     <button aria-pressed={view === "sessions"} onClick={() => setView("sessions")}>Sessions</button>
     <button aria-pressed={view === "matches"} onClick={() => setView("matches")}>Matches</button>

@@ -433,7 +433,7 @@ function compareLatestSessions(
   );
 }
 
-function compareBestSessions(
+export function compareBestSessions(
   left: PlayerProfileSessionSummary,
   right: PlayerProfileSessionSummary
 ) {

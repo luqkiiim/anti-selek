@@ -94,6 +94,23 @@ describe("profile relationship history", () => {
     expect(standing.textContent).not.toContain("from #2");
   });
 
+  it("opens match history and details before the player's first session ends", async () => {
+    data.timeline = [{
+      id: "unrated", kind: "UNRATED", sessionId: "Together", label: "Together",
+      date: data.matchHistory[0].date, rating: null, delta: null,
+    }];
+    await render();
+    expect(container.textContent).not.toContain("View session");
+    const history = container.querySelector(".profile-history")!;
+    expect(container.querySelector(".profile-empty")).toBeNull();
+    await click(history.querySelector('[data-profile-match="Together"]'));
+    expect(dialog("Match details")?.textContent).toContain("Win · 21 - 16");
+    await click(button("Close", dialog("Match details")!));
+    await click(Array.from(history.querySelectorAll("button")).find(node => node.textContent === "Sessions"));
+    expect(container.querySelector(".profile-history-row")).toBeNull();
+    expect(container.querySelector("[data-profile-match]")).toBeNull();
+  });
+
   it("filters by player ID and role, paginates newest first, and returns from match details", async () => {
     data = profile([
       ...Array.from({ length: 12 }, (_, index) => match(`Together ${index + 1}`, { date: `2026-10-${String(index + 1).padStart(2, "0")}T12:00:00Z` })),

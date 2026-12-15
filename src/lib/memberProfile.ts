@@ -5,6 +5,7 @@ import {
 } from "./connectionRanking";
 import {
   buildPlayerProfileDerivedData,
+  compareBestSessions,
   type PlayerProfileMatchHistoryEntry,
   type PlayerProfileSessionSummary,
   type ProfileMatchSource,
@@ -209,12 +210,6 @@ function buildRelationships(
 
   for (const match of matches) {
     if (match.winnerTeam !== 1 && match.winnerTeam !== 2) continue;
-    if (
-      match.session.isTest ||
-      (match.session.status && match.session.status !== "COMPLETED")
-    ) {
-      continue;
-    }
     const guestIds = getGuests(match.session);
     if (guestIds.has(userId)) continue;
 
@@ -530,88 +525,53 @@ export function buildMemberProfileData({
   historyOffset = 0,
   historyLimit = 3,
 }: BuildMemberProfileInput): MemberProfileData | null {
-  matches = matches.filter(m => !m.session.isTest && m.session.type !== "PRACTICE");
+  // The stats query supplies only completed matches, even while a session is active.
+  matches = matches.filter(m =>
+    !m.session.isTest && m.session.type !== "PRACTICE" &&
+    (m.session.status === "COMPLETED" || m.session.status === "ACTIVE")
+  );
   const recordedAdjustments = matchEloAdjustments;
   matchEloAdjustments = [...recordedAdjustments, ...reconstructLegacyRatings(userId, clubId, matches, recordedAdjustments, manualRatingAdjustments)];
   const adjustmentByMatchId = indexMatchAdjustments(userId, matchEloAdjustments);
   const recordedByMatchId = indexMatchAdjustments(userId, recordedAdjustments);
-  const completedMatches = matches.filter(m => m.session.status === "COMPLETED");
-
   const sessions = inputSessions.slice();
-  const profileData =
-    buildPlayerProfileDerivedData(userId, completedMatches.map(m => {
-      const ledger = getMatchAdjustment(m, userId, adjustmentByMatchId);
-      const delta = ledger ? ledger.afterElo - ledger.beforeElo : null;
-      return { ...m, team1EloChange: delta, team2EloChange: delta };
-    }), { includeAchievements: false });
-  const allSessionSummaries = new Map<string, PlayerProfileSessionSummary>();
-  const sessionAggregates = new Map<
-    string,
-    {
-      id: string;
-      code: string;
-      name: string;
-      date: string | null;
-      matches: number;
-      wins: number;
-      losses: number;
-      pointDifferential: number;
-      ratingChange: number;
-    }
-  >();
-  const historyByMatchId = new Map(
-    profileData.matchHistory.map((entry) => [entry.id, entry])
+  const { matchHistory } = buildPlayerProfileDerivedData(userId, matches.map(m => {
+    const ledger = getMatchAdjustment(m, userId, adjustmentByMatchId);
+    const delta = ledger ? ledger.afterElo - ledger.beforeElo : null;
+    return { ...m, team1EloChange: delta, team2EloChange: delta };
+  }), { includeAchievements: false });
+
+  // A finished match belongs in history immediately, but a recap needs a final session.
+  const completedSessionIds = new Set(
+    matches.filter(m => m.session.status === "COMPLETED").map(m => m.session.id)
   );
-  for (const match of matches) {
-    const historyEntry = historyByMatchId.get(match.id);
-    if (!historyEntry) continue;
-    const existing = sessionAggregates.get(match.session.id) ?? {
-      id: match.session.id,
-      code: match.session.code,
-      name: match.session.name,
-      date: null,
+  const allSessionSummaries = new Map<string, RecordedSessionSummary>();
+  for (const entry of matchHistory) {
+    if (!completedSessionIds.has(entry.sessionId)) continue;
+    const summary = allSessionSummaries.get(entry.sessionId) ?? {
+      id: entry.sessionId,
+      code: entry.sessionCode,
+      name: entry.sessionName,
+      date: entry.date,
+      ratingMode: entry.ratingMode,
+      ratingVerified: entry.ratingMode !== "UNRATED",
       matches: 0,
       wins: 0,
       losses: 0,
+      winRate: 0,
       pointDifferential: 0,
       ratingChange: 0,
     };
-    existing.matches += 1;
-    existing.wins += historyEntry.result === "WIN" ? 1 : 0;
-    existing.losses += historyEntry.result === "LOSS" ? 1 : 0;
-    existing.pointDifferential += historyEntry.pointDifferential;
-    existing.ratingChange += historyEntry.eloChange ?? 0;
-    if (asTime(historyEntry.date) >= asTime(existing.date)) {
-      existing.date = historyEntry.date;
-    }
-    sessionAggregates.set(match.session.id, existing);
+    summary.matches += 1;
+    if (entry.result === "WIN") summary.wins += 1;
+    else summary.losses += 1;
+    summary.pointDifferential += entry.pointDifferential;
+    summary.ratingChange += entry.eloChange ?? 0;
+    if (entry.eloChange === null) summary.ratingVerified = false;
+    allSessionSummaries.set(entry.sessionId, summary);
   }
-  for (const aggregate of sessionAggregates.values()) {
-    allSessionSummaries.set(aggregate.id, {
-      ...aggregate,
-      winRate:
-        aggregate.matches > 0
-          ? Math.round((aggregate.wins / aggregate.matches) * 100)
-          : 0,
-    });
-  }
-  for (const summary of [
-    ...profileData.recentSessions,
-    profileData.sessions.best,
-    profileData.sessions.latest,
-  ]) {
-    if (summary) allSessionSummaries.set(summary.id, summary);
-  }
-
-  const completedBySessionId = new Map<string, MemberProfileMatchSource[]>();
-  for (const match of completedMatches) {
-    const group = completedBySessionId.get(match.session.id) ?? [];
-    group.push(match);
-    completedBySessionId.set(match.session.id, group);
-  }
-  for (const [id, summary] of allSessionSummaries) {
-    const played = completedBySessionId.get(id) ?? [];
-    Object.assign(summary, { ratingMode: played[0]?.session.ratingMode, ratingVerified: played[0]?.session.ratingMode !== "UNRATED" && played.every(m => !!getMatchAdjustment(m, userId, adjustmentByMatchId)) });
+  for (const summary of allSessionSummaries.values()) {
+    summary.winRate = Math.round((summary.wins / summary.matches) * 100);
   }
   const summaries = [...allSessionSummaries.values()].sort(
     (left, right) => asTime(right.date) - asTime(left.date) || left.id.localeCompare(right.id)
@@ -622,7 +582,7 @@ export function buildMemberProfileData({
 
   return {
     latestSession: summaries[0] ?? null,
-    recentForm: profileData.matchHistory.slice(0, 6),
+    recentForm: matchHistory.slice(0, 6),
     timeline: buildTimeline(
       userId,
       matches,
@@ -637,7 +597,7 @@ export function buildMemberProfileData({
       sessions,
       recordedByMatchId,
       manualRatingAdjustments,
-      profileData.sessions.best
+      summaries.slice().sort(compareBestSessions)[0] ?? null
     ),
     history: {
       items: historyItems,
@@ -647,10 +607,10 @@ export function buildMemberProfileData({
           ? safeOffset + historyItems.length
           : null,
     },
-    matchHistory: profileData.matchHistory,
+    matchHistory,
     relationships: memberStatus === "CORE" ? buildRelationships(
       userId,
-      completedMatches,
+      matches,
       new Set(currentCoreMemberIds ?? [])
     ) : { partner: null, rival: null, partners: [], rivals: [] },
   };

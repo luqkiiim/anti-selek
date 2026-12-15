@@ -12,13 +12,39 @@ function match(index: number, status = "COMPLETED"): MemberProfileMatchSource {
   };
 }
 describe("member profile", () => {
-  it("keeps active results separate and paginates completed sessions", () => {
+  it("lists finished matches newest first while paginating only completed sessions", () => {
     const data = buildMemberProfileData({ userId: "a", memberStatus: "CORE", matches: [...Array.from({length:12},(_,i)=>match(i)),match(13,"ACTIVE")], historyLimit:10 })!;
+    expect(data.matchHistory[0]).toMatchObject({ id: "m13", score: "21 - 15", eloChange: null });
     expect(data.latestSession?.name).toBe("Session 11");
     expect(data.history.items).toHaveLength(10);
     expect(data.history.nextOffset).toBe(10);
-    expect(data.recentForm).toHaveLength(6);
+    expect(data.recentForm.map(m => m.id)).toEqual(["m13", "m11", "m10", "m9", "m8", "m7"]);
     expect(data.timeline.some(p=>p.kind === "ACTIVE")).toBe(true);
+  });
+  it("shows an active session's matches once before and after its recap becomes available", () => {
+    const first = match(0, "ACTIVE");
+    first.session.ratingMode = "UNRATED";
+    const second = { ...match(1), session: first.session, winnerTeam: 2, team1Score: 15, team2Score: 21 };
+    const input = {
+      userId: "a", memberStatus: "CORE", currentCoreMemberIds: ["a", "b", "c", "d"],
+      matches: [first, second],
+    };
+    const active = buildMemberProfileData(input)!;
+    expect(active.matchHistory).toMatchObject([
+      { id: "m1", result: "LOSS", ratingMode: "UNRATED", eloChange: null },
+      { id: "m0", result: "WIN" },
+    ]);
+    expect(active.recentForm).toEqual(active.matchHistory);
+    expect(active.relationships.partner).toMatchObject({ id: "b", wins: 1, losses: 1 });
+    expect(active.latestSession).toBeNull();
+    expect(active.history.items).toEqual([]);
+    expect(active.records.bestSession).toBeNull();
+    expect(active.timeline[0].session).toBeUndefined();
+
+    first.session.status = "COMPLETED";
+    const finished = buildMemberProfileData(input)!;
+    expect(finished.matchHistory).toEqual(active.matchHistory);
+    expect(finished.history.items).toMatchObject([{ id: "s0", wins: 1, losses: 1 }]);
   });
   it("uses saved adjustments instead of legacy match deltas and preserves gaps", () => {
     const data = buildMemberProfileData({ userId:"a", matches:[match(0),match(1)], matchEloAdjustments:[{id:"ledger",matchId:"m1",userId:"a",beforeElo:1000,afterElo:1008,delta:8,createdAt:new Date(2026,0,2)}], manualRatingAdjustments:[{id:"manual",beforeElo:1008,afterElo:1050,createdAt:new Date(2026,0,3)}] })!;
@@ -51,7 +77,12 @@ describe("member profile", () => {
     ]})!;
     expect(data.latestSession?.losses).toBe(1);
     expect(data.latestSession?.ratingChange).toBe(-8);
-    expect(data.recentForm).toHaveLength(1);
+    expect(data.matchHistory[0]).toMatchObject({ id: "m1", eloChange: 9 });
+    expect(data.records.bestSession?.id).toBe("s0");
+    expect(data.recentForm).toMatchObject([
+      { id: "m1", result: "WIN", eloChange: 9 },
+      { id: "m0", result: "LOSS", eloChange: -8 },
+    ]);
     expect(data.timeline.find(p=>p.id==="active")?.kind).toBe("ACTIVE");
     expect(data.records.longestStreak).toBeNull();
   });
