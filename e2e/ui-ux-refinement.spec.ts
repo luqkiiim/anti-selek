@@ -1,5 +1,6 @@
+import { expectCurrentUi } from "./current-ui";
 import { expect, test, type Page } from "@playwright/test";
-import { adminCredentials, hostClubId, scoreSessionCode } from "./helpers";
+import { playerAction, adminCredentials, hostClubId, scoreSessionCode } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 async function login(page: Page, credentials = adminCredentials) {
@@ -212,11 +213,12 @@ test('a player joins using the exact owned club profile', async ({ page }) => {
   const data = await (await page.request.get(`/api/sessions/${code}`)).json();
   expect(data.selectedSelf).toMatchObject({ playerId: 'user-host-4-e2e', profileClubId: hostClubId });
   expect(data.players.some((player: { userId: string }) => player.userId === 'user-host-4-e2e')).toBe(true);
-  await page.getByRole('button', { name: 'Pause Host Player 4', exact: true }).click();
-  await page.getByRole('button', { name: 'Resume Host Player 4', exact: true }).click();
-  await page.getByRole('button', { name: 'Rest options for Host Player 4', exact: true }).click();
-  await page.getByRole('button', { name: 'Skip next match', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Rest options', exact: true })).toHaveCount(0);
+  await expectCurrentUi(page, "session");
+  await playerAction(page, "Host Player 4", "Pause");
+  await playerAction(page, "Host Player 4", "Resume");
+  await expect(page.getByRole("button", { name: "Options for Host Player 1" })).toHaveCount(0);
+  await playerAction(page, "Host Player 4", "Skip next match");
+  await expect(page.getByRole("button", { name: "Options for Host Player 4" })).toContainText("Skipping next");
   const updated = await (await page.request.get(`/api/sessions/${code}`)).json();
   expect(updated.players.find((player: { userId: string }) => player.userId === 'user-host-4-e2e').skipNextMatchAt).toBeTruthy();
   await expect(page.getByRole('button', { name: 'Add players', exact: true })).toHaveCount(0);
@@ -291,4 +293,46 @@ test('interclub invitation review, representation, and profile scope remain avai
   await sessionNav(page).getByRole('button', { name: 'Standings', exact: true }).click();
   await page.getByRole('button', { name: "View Score Player 1's profile", exact: true }).click();
   await expect(page.getByRole('dialog', { name: /Score Player 1 profile/ })).toHaveAttribute('data-club-id', scoreClub);
+});
+
+test("the session guide respects roles and remembers hint preferences on return", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await login(page);
+  const code = await prepareFixtureSession(page);
+  expect((await page.request.post(`/api/sessions/${code}/start`)).ok()).toBe(true);
+  const visit = () => page.goto(`/session/${code}?tab=players`);
+  const dismiss = page.getByRole("button", { name: "Dismiss hint" });
+  const guide = page.getByRole("dialog", { name: "Session guide" });
+  const openGuide = async () => {
+    await page.getByRole("button", { name: "More options" }).click();
+    await page.getByRole("button", { name: "Session guide" }).click();
+  };
+  await visit();
+  await expectCurrentUi(page, "session");
+  await dismiss.click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Add players", exact: true })).toBeVisible();
+  await expect(dismiss).toHaveCount(0);
+  await openGuide();
+  await guide.getByText("How do I pick the teams?").click();
+  await guide.getByRole("button", { name: "Courts" }).click();
+  await expect(page.getByRole("button", { name: "Match options for Court 1" })).toBeVisible();
+  await openGuide();
+  await guide.getByLabel("Session hints").uncheck();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Match options for Court 1" })).toBeVisible();
+  await expect(dismiss).toHaveCount(0);
+  await openGuide();
+  await expect(guide.getByLabel("Session hints")).not.toBeChecked();
+  await guide.getByRole("button", { name: "Reset hints" }).click();
+  await guide.getByRole("button", { name: "Close" }).click();
+  await visit();
+  await expect(dismiss).toBeVisible();
+
+  await login(page, { email: "host-player-2@example.com", password: "Password123!" });
+  await visit();
+  await openGuide();
+  await expect(guide.getByText("How do I skip one match?")).toBeVisible();
+  await expect(guide.getByText("How do I pick the teams?")).toHaveCount(0);
+  await expect(guide.getByText("How do I finish?")).toHaveCount(0);
 });

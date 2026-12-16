@@ -1,6 +1,7 @@
+import { expectCurrentUi } from "./current-ui";
 import { expect, test, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
-import { hostClubId, readClubMembersSnapshot, signInAsAdmin } from "./helpers";
+import { playerAction, hostClubId, readClubMembersSnapshot, signInAsAdmin } from "./helpers";
 import { e2eDatabaseUrl } from "./env";
 import type { SessionData } from "../src/components/session/sessionTypes";
 
@@ -32,6 +33,8 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   await page.setViewportSize({ width: 390, height: 900 });
   await signInAsAdmin(page);
   await page.goto(`/club/${hostClubId}?tab=setup`);
+  await expectCurrentUi(page);
+  await expect(page.getByRole("region", { name: "Session setup" })).toBeVisible();
   await page.getByLabel("Session name", { exact: true }).fill("Friday first session");
   await page.getByRole("button", { name: "Fewer courts" }).click();
   await capture(page, "setup", 390);
@@ -62,6 +65,7 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   const code = new URL(page.url()).pathname.split("/").pop()!;
   await expect(page.getByRole("button", { name: "Manage players", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start session", exact: true }).click();
+  await expectCurrentUi(page, "session");
   const nav = page.getByRole("navigation", { name: "Session navigation" });
   await nav.getByRole("button", { name: "Courts", exact: true }).click();
   await page.getByRole("button", { name: "Create matches", exact: true }).click();
@@ -81,12 +85,12 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   const morgan = live.players.find(player => player.user.name === "Morgan New Player")!;
   expect(morgan.isGuest).toBe(false);
   expect((await readClubMembersSnapshot(page, hostClubId)).find(member => member.name === "Morgan New Player")?.id).toBe(morgan.userId);
-  await page.getByRole("button", { name: "Pause Morgan New Player", exact: true }).click();
+  await playerAction(page, "Morgan New Player", "Pause");
   await expect(page.getByRole("heading", { name: "On break", exact: true })).toBeVisible();
   await expect.poll(async () => (await snapshot(page, code)).players.find(player => player.userId === morgan.userId)?.isPaused).toBe(true);
-  await page.getByRole("button", { name: "Resume Morgan New Player", exact: true }).click();
+  await playerAction(page, "Morgan New Player", "Resume");
   await expect.poll(async () => (await snapshot(page, code)).players.find(player => player.userId === morgan.userId)?.isPaused).toBe(false);
-  await page.getByRole("button", { name: `Pause after game ${guestName}`, exact: true }).click();
+  await playerAction(page, guestName, "Pause after game");
   await expect(page.getByText(/^Break after this game/)).toBeVisible();
   await capture(page, "pause-controls", 320);
   await capture(page, "pause-controls", 390);
@@ -99,7 +103,7 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   await expect(page.getByRole("textbox", { name: "Team 1 score" })).toHaveCount(0);
   await nav.getByRole("button", { name: "Players", exact: true }).click();
   await expect(page.getByRole("heading", { name: "On break", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: `Resume ${guestName}`, exact: true }).click();
+  await playerAction(page, guestName, "Resume");
   await nav.getByRole("button", { name: "Standings", exact: true }).click();
   await expect(page.getByText("Finish the session to reveal the podium")).toBeVisible();
   await page.getByRole("button", { name: "Finish session", exact: true }).click();

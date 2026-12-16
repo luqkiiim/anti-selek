@@ -93,6 +93,13 @@ export async function signIn(page: Page, credentials: { email: string; password:
   await expect(page).not.toHaveURL(/\/signin(?:\?|$)/, { timeout: 60_000 });
 }
 
+export async function playerAction(page: Page, name: string, action: string) {
+  await page.getByRole("button", { name: `Options for ${name}`, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name, exact: true });
+  await sheet.getByRole("button", { name: action, exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+}
+
 export async function signInAsAdmin(page: Page) {
   await signIn(page, adminCredentials);
 }

@@ -6,6 +6,11 @@ import {
   DotsThreeVertical,
   MagnifyingGlass,
   Plus,
+  Pause,
+  Play,
+  SkipForward,
+  GearSix,
+  PencilSimple,
   Trash,
   UserPlus,
 } from "@phosphor-icons/react";
@@ -21,7 +26,7 @@ import {
   normalizeMixedSideOverrideForGender,
 } from "@/lib/mixedSide";
 import type { Player, SessionData } from "@/components/session/sessionTypes";
-import { api } from "./api";
+import { api, useAction } from "./api";
 import { adminApi, AdminSaveOutcomeUnknownError } from "@/lib/adminClient";
 import { normalizeNameLookupKey } from "@/lib/quickAccess";
 import { NewSessionPlayerForm } from "./NewSessionPlayerForm";
@@ -52,7 +57,7 @@ export interface LivePlayerManagementProps {
   onChanged: () => Promise<unknown> | unknown;
   manageableClubIds?: string[];
   initialScreen?: ListScreen;
-  initialPlayerId?: string | null;
+  onPlayerOptions?: (player: Player) => void;
 }
 
 function messageFor(error: unknown, fallback: string) {
@@ -72,6 +77,10 @@ function mixedSideSummary(player: Player) {
   return side ? ` · ${side === MixedSide.UPPER ? "Higher level" : "Lower level"}` : "";
 }
 
+function getManagedClubs(session: SessionData, manageableClubIds?: string[]) {
+  return (session.clubs?.length ? session.clubs : session.clubId ? [{ id: session.clubId, name: "This club", status: "ACCEPTED", role: "HOST" }] : []).filter(club => club.status === "ACCEPTED" && (!manageableClubIds || manageableClubIds.includes(club.id)));
+}
+
 export function LivePlayerManagement({
   code,
   session,
@@ -80,12 +89,10 @@ export function LivePlayerManagement({
   onChanged,
   manageableClubIds,
   initialScreen = "players",
-  initialPlayerId = null,
+  onPlayerOptions,
 }: LivePlayerManagementProps) {
   const [listScreen, setListScreen] = useState<ListScreen>("players");
-  const [optionsScreen, setOptionsScreen] = useState<PlayerOptionsScreen | null>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
-  const [rename, setRename] = useState("");
   const [search, setSearch] = useState("");
   const [roster, setRoster] = useState<SessionRosterMember[]>([]);
   const [poolByRosterEntry, setPoolByRosterEntry] = useState<Record<string, SessionPool>>({});
@@ -99,7 +106,7 @@ export function LivePlayerManagement({
 
   const canManage = Boolean(!session.viewerIsQuickAccess && (manageableClubIds ? manageableClubIds.length > 0 : session.viewerCanManage));
   const ownPlayer = (player: Player) => !manageableClubIds || manageableClubIds.includes(player.representingClubId ?? player.profileClubId ?? session.clubId ?? "");
-  const managedClubs = (session.clubs?.length ? session.clubs : session.clubId ? [{ id: session.clubId, name: "This club", status: "ACCEPTED", role: "HOST" }] : []).filter(club => club.status === "ACCEPTED" && (!manageableClubIds || manageableClubIds.includes(club.id)));
+  const managedClubs = getManagedClubs(session, manageableClubIds);
   const isMixicano = session.mode === SessionMode.MIXICANO;
   const isInterclub = session.collabFormat === SessionCollabFormat.INTERCLUB;
   const hasAcceptedCollabRoster = new Set(
@@ -108,16 +115,6 @@ export function LivePlayerManagement({
       .map((club) => club.id),
   ).size > 1;
   const selectedPlayer = session.players.find((player) => player.userId === selectedPlayerId) ?? null;
-  const selectedPlayerMixedSideOption = selectedPlayer
-    ? getMixedSideOverrideOptionForGender(selectedPlayer.gender)
-    : null;
-  const selectedPlayerMixedSideOverride = selectedPlayer
-    ? normalizeMixedSideOverrideForGender(
-        selectedPlayer.gender,
-        selectedPlayer.mixedSideOverride,
-        selectedPlayer.partnerPreference,
-      )
-    : null;
   const alreadyInSession = useMemo(
     () => new Set(session.players.map((player) => player.userId)),
     [session.players],
@@ -143,8 +140,7 @@ export function LivePlayerManagement({
     if (open) {
       setListScreen(initialScreen);
       if (initialScreen === "roster") void openRoster();
-      setOptionsScreen(initialPlayerId ? "preferences" : null);
-      setSelectedPlayerId(initialPlayerId);
+      setSelectedPlayerId(null);
       setSearch("");
       setError("");
       setRosterError("");
@@ -152,7 +148,7 @@ export function LivePlayerManagement({
     }
     // Opening starts a new picker; polling must not reset an in-progress selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code, open, initialScreen, initialPlayerId]);
+  }, [code, open, initialScreen]);
 
   async function runAction(
     operation: () => Promise<unknown>,
@@ -215,12 +211,6 @@ export function LivePlayerManagement({
     setAddingGuest(true);
   }
 
-  function openPreferences(player: Player) {
-    setSelectedPlayerId(player.userId);
-    setError("");
-    setOptionsScreen("preferences");
-  }
-
   function rosterEntryKey(member: SessionRosterMember) {
     return `${member.id}:${member.representingClubId ?? ""}`;
   }
@@ -244,62 +234,7 @@ export function LivePlayerManagement({
     return runAction(() => admitMember(member), () => { setSearch(""); setListScreen("players"); });
   }
 
-  function toggleSkipNext(player: Player) {
-    if ((!player.skipNextMatchAt && player.isPaused) || !canManage) return;
-    return runAction(() => api(
-      `/api/sessions/${code}/players/${player.userId}/skip-next`,
-      "PATCH",
-      { skipNextMatch: !player.skipNextMatchAt },
-    ));
-  }
-
-  function updatePreference(player: Player, patch: Record<string, unknown>) {
-    return runAction(() => api(
-      `/api/sessions/${code}/players/${player.userId}/preferences`,
-      "PATCH",
-      patch,
-    ));
-  }
-
-  function startRename(player: Player) {
-    setSelectedPlayerId(player.userId);
-    setRename(player.user.name);
-    setError("");
-    setOptionsScreen("rename");
-  }
-
-  function saveRename(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = rename.trim();
-    if (!selectedPlayer || name.length < 2) {
-      setError("Guest name must be at least 2 characters.");
-      return;
-    }
-    return runAction(
-      () => api(`/api/sessions/${code}/players/${selectedPlayer.userId}`, "PATCH", { name }),
-      () => setOptionsScreen("preferences"),
-    );
-  }
-
-  function removePlayer() {
-    if (!selectedPlayer) return;
-    return runAction(
-      () => api(`/api/sessions/${code}/players/${selectedPlayer.userId}`, "DELETE"),
-      () => {
-        setSelectedPlayerId(null);
-        setOptionsScreen(null);
-        setListScreen("players");
-      },
-    );
-  }
-
   const title = listScreen === "players" ? "Players" : "Add players";
-  const optionsTitle = optionsScreen === "preferences"
-    ? selectedPlayer?.user.name ?? "Player settings"
-    : optionsScreen === "rename"
-      ? "Rename guest"
-      : "Remove player";
-
   if (!open) return null;
 
   return (
@@ -321,7 +256,7 @@ export function LivePlayerManagement({
           </button>
         ) : null}
 
-        <ErrorText error={optionsScreen ? "" : error} />
+        <ErrorText error={error} />
 
         {listScreen === "players" ? (
           <>
@@ -370,7 +305,7 @@ export function LivePlayerManagement({
                           className="pm-icon-action"
                           aria-label={`Options for ${player.user.name}`}
                           disabled={busy}
-                          onClick={() => openPreferences(player)}
+                          onClick={() => onPlayerOptions ? onPlayerOptions(player) : setSelectedPlayerId(player.userId)}
                         >
                           <DotsThreeVertical size={20} weight="bold" aria-hidden="true" />
                         </button>
@@ -488,120 +423,186 @@ export function LivePlayerManagement({
         ) : null}
 
       </div>
-      <Sheet
-        open={open && optionsScreen !== null}
-        title={optionsTitle}
-        onClose={() => {
-          setOptionsScreen(null);
-          setSelectedPlayerId(null);
-          setError("");
-        }}
-        busy={busy}
-      >
-        <div className="pm-player-options">
-          <button
-            type="button"
-            className="pm-back"
-            disabled={busy}
-            onClick={() => {
-              setError("");
-              if (optionsScreen === "remove") {
-                setOptionsScreen("preferences");
-              } else {
-                setOptionsScreen(null);
-                setSelectedPlayerId(null);
-              }
-            }}
-          >
+      {selectedPlayer && canManage && ownPlayer(selectedPlayer) && (
+        <PlayerOptions key={selectedPlayer.userId} code={code} session={session}
+          player={selectedPlayer} canManage manageableClubIds={manageableClubIds}
+          onChanged={onChanged} onClose={() => setSelectedPlayerId(null)} />
+      )}
+    </Sheet>
+  );
+}
+
+type SkipResult = {
+  skipNextMatchAt: string | null;
+  queuedMatchAffected?: boolean;
+  queuedMatch?: SessionData["queuedMatch"];
+};
+
+export function PlayerOptions({
+  code, session, player: selectedPlayer, canManage, manageableClubIds,
+  onChanged, onClose, availability,
+}: Pick<LivePlayerManagementProps, "code" | "session" | "onChanged" | "onClose" | "manageableClubIds"> & {
+  player: Player;
+  canManage: boolean;
+  availability?: {
+    status: string;
+    playing: boolean;
+    hasPlayed: boolean;
+    onPause: () => void;
+    onSkipped: (result: SkipResult) => void;
+  };
+}) {
+  const [optionsScreen, setOptionsScreen] = useState<PlayerOptionsScreen>("preferences");
+  const [rename, setRename] = useState(selectedPlayer.user.name);
+  const { busy, error, setError, run } = useAction(async () => { await onChanged(); });
+  const isMixicano = session.mode === SessionMode.MIXICANO;
+  const isInterclub = session.collabFormat === SessionCollabFormat.INTERCLUB;
+  const selectedPlayerMixedSideOption = getMixedSideOverrideOptionForGender(selectedPlayer.gender);
+  const selectedPlayerMixedSideOverride = normalizeMixedSideOverrideForGender(
+    selectedPlayer.gender, selectedPlayer.mixedSideOverride, selectedPlayer.partnerPreference,
+  );
+
+  const endpoint = `/api/sessions/${code}/players/${encodeURIComponent(selectedPlayer.userId)}`;
+  const skipping = !!selectedPlayer.skipNextMatchAt;
+  const paused = selectedPlayer.isPaused;
+  const pauseLabel = availability?.playing
+    ? paused ? "Cancel break" : "Pause after game"
+    : paused ? "Resume" : "Pause";
+  const optionsTitle = optionsScreen === "preferences" ? selectedPlayer.user.name
+    : optionsScreen === "rename" ? "Rename guest" : "Remove player";
+
+  function back() {
+    setError("");
+    if (optionsScreen === "preferences") onClose();
+    else setOptionsScreen("preferences");
+  }
+
+  function updatePreference(patch: Record<string, unknown>) {
+    return run(() => api(endpoint + "/preferences", "PATCH", patch));
+  }
+
+  function saveRename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = rename.trim();
+    if (name.length < 2) return setError("Guest name must be at least 2 characters.");
+    void run(() => api(endpoint, "PATCH", { name }), back);
+  }
+
+  function removePlayer() {
+    return run(() => api(endpoint, "DELETE"), onClose);
+  }
+
+  function toggleSkipNext() {
+    void run(async () => {
+      const result = await api<SkipResult>(
+        endpoint + "/skip-next", "PATCH", { skipNextMatch: !skipping },
+      );
+      availability?.onSkipped(result);
+    }, availability ? onClose : undefined, { backgroundRefresh: !!availability });
+  }
+
+  return (
+    <Sheet open title={optionsTitle} onClose={onClose} busy={busy}>
+      <div className="pm-player-options">
+        {(!availability || optionsScreen !== "preferences") && (
+          <button type="button" className="pm-back" onClick={back}>
             <ArrowLeft size={18} aria-hidden="true" />
-            {optionsScreen === "remove" ? "Player settings" : "Players"}
+            {optionsScreen === "preferences" ? "Players" : "Player actions"}
           </button>
-
-          <ErrorText error={error} />
-
-        {optionsScreen === "preferences" && selectedPlayer ? (
-          <>
-            {isMixicano && selectedPlayer.isGuest ? (
-              <label className="pm-label">
-                <span>Gender</span>
-                <select
-                  className={fieldClass()}
-                  value={selectedPlayer.gender}
-                  disabled={busy}
-                  onChange={(event) => void updatePreference(selectedPlayer, {
-                    gender: event.target.value as PlayerGender,
-                    mixedSideOverride: null,
-                  })}
-                >
-                  <option value={PlayerGender.MALE}>Male</option>
-                  <option value={PlayerGender.FEMALE}>Female</option>
-                </select>
-              </label>
-            ) : null}
-            {isMixicano && selectedPlayerMixedSideOption ? <MixedPairingControl
-              gender={selectedPlayer.gender} value={selectedPlayerMixedSideOverride} disabled={busy}
-              onChange={mixedSideOverride => void updatePreference(selectedPlayer, { mixedSideOverride })}
-            /> : null}
-            {session.poolsEnabled ? (
-              <label className="pm-label">
-                <span>Game group</span>
-                <select
-                  className={fieldClass()}
-                  value={selectedPlayer.pool}
-                  disabled={busy}
-                  onChange={(event) => void updatePreference(selectedPlayer, {
-                    pool: event.target.value as SessionPool,
-                  })}
-                >
-                  <option value={SessionPool.A}>{session.poolAName || "Competitive"}</option>
-                  <option value={SessionPool.B}>{session.poolBName || "Social"}</option>
-                </select>
-                {selectedPlayer.pendingPool ? (
-                  <small>Group changes after the current match.</small>
-                ) : null}
-              </label>
-            ) : null}
-            {isInterclub ? (
-              <label className="pm-label">
-                <span>Represents</span>
-                <select
-                  className={fieldClass()}
-                  value={selectedPlayer.representingClubId ?? ""}
-                  disabled={busy}
-                  onChange={(event) => void updatePreference(selectedPlayer, {
-                    representingClubId: event.target.value || null,
-                  })}
-                >
-                  <option value="">Unassigned</option>
-                  {managedClubs.map((club) => (
-                    <option value={club.id} key={club.id}>{club.name}</option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            {canManage && (!selectedPlayer.isPaused || selectedPlayer.skipNextMatchAt) ? (
-              <button
-                type="button"
-                className="pm-secondary pm-full"
-                disabled={busy}
-                onClick={() => void toggleSkipNext(selectedPlayer)}
-              >
-                {selectedPlayer.skipNextMatchAt ? "Cancel skip" : "Skip next match"}
+        )}
+        <ErrorText error={error} />
+        {optionsScreen === "preferences" && <>
+          {availability && <small className="pm-current-status">{availability.status}</small>}
+          <div className="court-action-list">
+            {(!paused || skipping) && (
+              <button type="button" className="court-action-row" onClick={toggleSkipNext}>
+                <SkipForward size={19} />{skipping ? "Cancel skip" : "Skip next match"}
               </button>
-            ) : null}
-            {selectedPlayer.isGuest ? (
-              <button type="button" className="pm-secondary pm-full" disabled={busy} onClick={() => startRename(selectedPlayer)}>
-                Rename guest
+            )}
+            {availability && (
+              <button type="button" className="court-action-row" onClick={availability.onPause}>
+                {paused ? <Play size={19} /> : <Pause size={19} />}{pauseLabel}
               </button>
-            ) : null}
-            <button type="button" className="pm-danger" disabled={busy} onClick={() => setOptionsScreen("remove")}>
-              <Trash size={18} aria-hidden="true" />
-              Remove from session
-            </button>
-          </>
-        ) : null}
-
-        {optionsScreen === "rename" && selectedPlayer ? (
+            )}
+            {canManage && (isMixicano || session.poolsEnabled || isInterclub) && (
+              <details className="pm-preferences" open={!availability}>
+                <summary><GearSix size={19} />Player settings</summary>
+                <div>
+                  {isMixicano && selectedPlayer.isGuest ? (
+                    <label className="pm-label">
+                      <span>Gender</span>
+                      <select
+                        className={fieldClass()}
+                        value={selectedPlayer.gender}
+                        disabled={busy}
+                        onChange={(event) => void updatePreference({
+                          gender: event.target.value as PlayerGender,
+                          mixedSideOverride: null,
+                        })}
+                      >
+                        <option value={PlayerGender.MALE}>Male</option>
+                        <option value={PlayerGender.FEMALE}>Female</option>
+                      </select>
+                    </label>
+                  ) : null}
+                  {isMixicano && selectedPlayerMixedSideOption ? <MixedPairingControl
+                    gender={selectedPlayer.gender} value={selectedPlayerMixedSideOverride} disabled={busy}
+                    onChange={mixedSideOverride => void updatePreference({ mixedSideOverride })}
+                  /> : null}
+                  {session.poolsEnabled ? (
+                    <label className="pm-label">
+                      <span>Game group</span>
+                      <select
+                        className={fieldClass()}
+                        value={selectedPlayer.pool}
+                        disabled={busy}
+                        onChange={(event) => void updatePreference({
+                          pool: event.target.value as SessionPool,
+                        })}
+                      >
+                        <option value={SessionPool.A}>{session.poolAName || "Competitive"}</option>
+                        <option value={SessionPool.B}>{session.poolBName || "Social"}</option>
+                      </select>
+                      {selectedPlayer.pendingPool ? (
+                        <small>Group changes after the current match.</small>
+                      ) : null}
+                    </label>
+                  ) : null}
+                  {isInterclub ? (
+                    <label className="pm-label">
+                      <span>Represents</span>
+                      <select
+                        className={fieldClass()}
+                        value={selectedPlayer.representingClubId ?? ""}
+                        disabled={busy}
+                        onChange={(event) => void updatePreference({
+                          representingClubId: event.target.value || null,
+                        })}
+                      >
+                        <option value="">Unassigned</option>
+                        {getManagedClubs(session, manageableClubIds).map((club) => (
+                          <option value={club.id} key={club.id}>{club.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+              </details>
+            )}
+            {canManage && selectedPlayer.isGuest && (
+              <button type="button" className="court-action-row" onClick={() => {
+                setRename(selectedPlayer.user.name);
+                setOptionsScreen("rename");
+              }}><PencilSimple size={19} />Rename guest</button>
+            )}
+            {canManage && !availability?.playing && !availability?.hasPlayed && (
+              <button type="button" className="court-action-row danger" onClick={() => setOptionsScreen("remove")}>
+                <Trash size={19} />Remove from session
+              </button>
+            )}
+          </div>
+        </>}
+        {optionsScreen === "rename" ? (
           <form className="pm-form" onSubmit={saveRename}>
             <label className="pm-label">
               <span>Guest name</span>
@@ -613,20 +614,19 @@ export function LivePlayerManagement({
           </form>
         ) : null}
 
-        {optionsScreen === "remove" && selectedPlayer ? (
+        {optionsScreen === "remove" ? (
           <div className="pm-remove-confirm">
             <p>Remove <strong>{selectedPlayer.user.name}</strong> from this session?</p>
             <p className="pm-hint">Players with match history or a current match cannot be removed.</p>
             <button type="button" className="pm-danger" disabled={busy} onClick={() => void removePlayer()}>
               {busy ? "Removing…" : "Remove player"}
             </button>
-            <button type="button" className="pm-secondary pm-full" disabled={busy} onClick={() => setOptionsScreen("preferences")}>
+            <button type="button" className="pm-secondary pm-full" disabled={busy} onClick={() => back()}>
               Keep player
             </button>
           </div>
         ) : null}
-        </div>
-      </Sheet>
+      </div>
     </Sheet>
   );
 }

@@ -76,7 +76,7 @@ for (const includeHost of [true, false]) {
     expect(after.players.find(player => player.userId === "user-host-5-e2e")).toMatchObject({ profileClubId: hostClubId, isGuest: false });
     await players.getByRole("button", { name: "Close", exact: true }).click();
     await page.reload();
-    await expect(page.getByRole("button", { name: "Pause Host Player 5", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Options for Host Player 5", exact: true })).toBeVisible();
 
     if (includeHost) {
       const guestPicker = await openPicker(page);

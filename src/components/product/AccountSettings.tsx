@@ -1,5 +1,6 @@
 "use client";
 
+import { HintSettings } from "./SessionHints";
 import { useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { Camera } from "@phosphor-icons/react";
@@ -100,6 +101,7 @@ function AccountForm({ initial, onSaved, clubContext, disabled }: { initial: Acc
           {clubContext && <MixedPairingControl gender={(genderChanged ? gender : clubGender ?? gender) as PlayerGender} value={playerLevel as MixedSide || null} onChange={value => setPlayerLevel(value ?? "")} />}
           {(user.canRenameName || user.canChangeGender || clubContext) && <button type="submit" className="primary full" disabled={action.busy || (!nameChanged && !genderChanged && !preferencesChanged) || !name.trim()}>{action.busy ? "Saving…" : "Save changes"}</button>}
         </form>
+        {!user.isQuickAccess && <HintSettings userId={user.id} />}
         <button type="button" className="text-button account-signout" onClick={() => void signOut({ callbackUrl: "/signin" })}>Sign out</button>
       </>}
     </fieldset>

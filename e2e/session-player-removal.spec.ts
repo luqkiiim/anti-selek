@@ -71,9 +71,11 @@ test("removes unused players from the session roster while preserving court play
     }
 
     await page.locator(".roster").getByRole("button", { name: "Options for Host Player 1", exact: true }).click();
-    await page.getByRole("dialog", { name: "Host Player 1", exact: true }).getByRole("button", { name: "Remove from session", exact: true }).click();
-    await confirmation.getByRole("button", { name: "Remove player", exact: true }).click();
-    await expect(confirmation.getByRole("alert")).toContainText("currently assigned to a match");
+    await expect(page.getByRole("dialog", { name: "Host Player 1", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove from session", exact: true })).toHaveCount(0);
+    const blocked = await page.request.delete(`${endpoint}/players/${playerIds[0]}`);
+    expect(blocked.ok()).toBe(false);
+    expect(await blocked.text()).toContain("currently assigned to a match");
     expect((await read()).players).toHaveLength(5);
 
     await page.reload();

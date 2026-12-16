@@ -1,0 +1,67 @@
+.session-tip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-left: 12px;
+  border-radius: 12px;
+  background: #f3edfb;
+  color: #51327a;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.session-tip > svg { flex: none; }
+.session-tip span { flex: 1; padding: 9px 0; }
+.session-tip button, .hint-preferences button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.hint-preferences, .hint-preferences label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.hint-preferences {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: #42265f;
+  font-size: 14px;
+  font-weight: 700;
+}
+.hint-preferences input { accent-color: #7040bc; width: 17px; height: 17px; }
+.hint-preferences button { color: #7040bc; font-size: 13px; }
+.account-settings .hint-preferences { margin-top: 18px; border-top: 1px solid #eee5ef; padding-top: 10px; }
+.session-guide section + section { margin-top: 20px; }
+.sheet-content .session-guide h3 { font-size: 13px; color: #7040bc; margin: 0 0 3px; }
+.sheet-content .session-guide details { color: #38224d; padding: 0; border: 0; border-bottom: 1px solid #eee5ef; }
+.sheet-content .session-guide summary, .pm-preferences > summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 15px;
+  padding-block: 10px;
+  list-style: none;
+}
+.session-guide summary::-webkit-details-marker, .pm-preferences > summary::-webkit-details-marker { display: none; }
+.session-guide summary::after, .pm-preferences > summary::after {
+  content: "";
+  margin: 0 6px 3px auto;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-right: 1.5px solid #826c94;
+  border-bottom: 1.5px solid #826c94;
+  transform: rotate(45deg);
+}
+.session-guide details[open] > summary::after, .pm-preferences[open] > summary::after { transform: rotate(225deg); }
+.sheet-content .session-guide details p { margin: 0 0 8px; color: #604c71; font-size: 14px; line-height: 1.5; }
+.session-guide .text-button { min-height: 44px; padding: 0; font-size: 14px; }

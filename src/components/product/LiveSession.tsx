@@ -8,8 +8,9 @@ import {
   UsersThree,
   ChartBar,
   Plus,
-  Pause,
-  Play,
+  DotsThreeVertical,
+  CaretRight,
+  BookOpen,
   Clock,
   ClockCounterClockwise,
   GearSix,
@@ -57,10 +58,12 @@ import {
 import { Pager, type PagerNavigation } from "./Pager";
 import SessionMatchHistory from "./SessionMatchHistory";
 import { SessionRefreshControl } from "./SessionRefreshControl";
-import LivePlayerManagement from "./LivePlayerManagement";
+import LivePlayerManagement, { PlayerOptions } from "./LivePlayerManagement";
 import InterclubScoreboard from "./InterclubScoreboard";
 import { LiveSessionStandings } from "./LiveSessionStandings";
 import { deriveLiveSessionPlayerStats } from "./deriveLiveSessionStandings";
+import { SessionGuide } from "./SessionGuide";
+import { SessionHint, type Hint } from "./SessionHints";
 import { SessionFinishView } from "./SessionFinishView";
 import { SessionStandbyView } from "./SessionStandbyView";
 import { sessionFinishHighlights } from "./sessionFinishHighlights";
@@ -144,7 +147,7 @@ type ControlConfirmation =
   | { kind: "court-undo"; courtId: string }
   | { kind: "courts-clear"; expected: ClearCourtsRequest; hasPendingApproval: boolean }
   | { kind: "queue-clear" }
-  | { kind: "court-player-rest"; courtId: string; matchId: string; playerId: string };
+  | { kind: "court-player-rest" | "court-player-exclude"; courtId: string; matchId: string; playerId: string };
 type CourtPlayerAction = {
   courtId: string;
   matchId: string;
@@ -280,7 +283,6 @@ export default function LiveSession({
   const savingScoreMatchIdsRef = useRef(new Set<string>());
   const [finishReview, setFinishReview] = useState<UnfinishedMatchReview[]>([]);
   const [finishUncertain, setFinishUncertain] = useState(false);
-  const [pauseNotice, setPauseNotice] = useState("");
   const [courtHandoffs, setCourtHandoffs] = useState<Record<string, CourtHandoff>>({});
   useEffect(() => {
     const handoffs = Object.values(courtHandoffs);
@@ -294,14 +296,15 @@ export default function LiveSession({
     }, Math.max(0, nextExpiry - Date.now()));
     return () => clearTimeout(timer);
   }, [courtHandoffs]);
+  const [playerNotice, setPlayerNotice] = useState("");
   useEffect(() => {
-    if (!pauseNotice) return;
-    const timer = setTimeout(() => setPauseNotice(""), 5000);
+    if (!playerNotice) return;
+    const timer = setTimeout(() => setPlayerNotice(""), 5000);
     return () => clearTimeout(timer);
-  }, [pauseNotice]);
-  const [playerManagement, setPlayerManagement] = useState<{ screen: "players" | "roster"; playerId?: string } | null>(null);
+  }, [playerNotice]);
+  const [playerManagement, setPlayerManagement] = useState<{ screen: "players" | "roster" } | null>(null);
   const [rosterSort, setRosterSort] = useState<"name" | "rating">("name");
-  const [restPlayerId, setRestPlayerId] = useState<string | null>(null);
+  const [optionsPlayerId, setOptionsPlayerId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [rollingBack, setRollingBack] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -722,12 +725,11 @@ export default function LiveSession({
   }
   function playerStatus(player: SessionData["players"][number]) {
     const court = playingCourtFor(player.userId);
-    if (court) {
-      return isRosterPlayerPaused(player)
-        ? "Break after this game"
-        : `Playing on ${court.label || "Court " + court.courtNumber}`;
-    }
-    return isRosterPlayerPaused(player) ? "On break" : "Waiting";
+    if (isRosterPlayerPaused(player)) return court ? "Break after this game" : "On break";
+    const courtName = court && (court.label || "Court " + court.courtNumber);
+    if (player.skipNextMatchAt) return courtName ? `Skipping next · ${courtName}` : "Skipping next";
+    if (queued && playerInQueue(queued).some(p => p.id === player.userId)) return "Up next";
+    return courtName ? `Playing on ${courtName}` : "Waiting";
   }
   const sortedPlayers = [...(s?.players ?? [])].sort((left, right) => {
     const ratingOrder = rosterSort === "rating" ? right.user.elo - left.user.elo : 0;
@@ -744,14 +746,52 @@ export default function LiveSession({
     if (s.ratingPolicyVersion === 2) return s.eligibleProfiles?.some(profile => profile.playerId === player.userId && profile.profileClubId === player.profileClubId) ?? false;
     return player.userId === viewerPlayerId;
   }
-  const restPlayer = s?.players.find(player => player.userId === restPlayerId);
+  function canOpenOptions(player: SessionData["players"][number]) {
+    return !ended && ((canManageRoster && mayManagePlayer(player)) || ownsSessionSeat(player));
+  }
+  const participant = !!s?.players.some(ownsSessionSeat);
+  const readOnly = !!globalClubId || !!s?.viewerIsQuickAccess;
+  function hint(page: string, id?: Hint) {
+    if (readOnly || !s?.viewerUserId || !id || page !== tab) return null;
+    return <SessionHint key={s.viewerUserId + id} userId={s.viewerUserId} hint={id} />;
+  }
+  const courtHint = !canManage || lineupMode ? undefined
+    : canQueueNextMatch ? "queue"
+    : s?.courts.some(court => court.currentMatch?.status === MatchStatus.IN_PROGRESS) ? "court"
+    : creatableOpenCourtIds.length ? "manual" : undefined;
+  const optionsPlayer = s?.players.find(p => p.userId === optionsPlayerId && canOpenOptions(p));
+  function openOptions(player: SessionData["players"][number]) {
+    setOptionsPlayerId(player.userId);
+  }
+  function rosterRow(player: SessionData["players"][number]) {
+    const paused = isRosterPlayerPaused(player);
+    const state = paused ? "break" : player.skipNextMatchAt ? "skip" : undefined;
+    const status = playerStatus(player);
+    const content = <>
+      <Avatar name={player.user.name} url={player.user.avatarUrl} />
+      <span className="person-info">
+        <strong title={player.user.name}>{player.user.name}{ownsSessionSeat(player) && <span className="roster-you">You</span>}</strong>
+        <small id={`availability-${player.userId}`} title={status}>
+          <span data-state={state}>{status}</span> · {player.user.elo}
+        </small>
+      </span>
+    </>;
+    return canOpenOptions(player) ? (
+      <button type="button" key={player.userId} className="person" aria-haspopup="dialog"
+        aria-label={`Options for ${player.user.name}`} aria-describedby={`availability-${player.userId}`}
+        disabled={pauseOverlays[player.userId]?.pending}
+        onClick={() => openOptions(player)}>
+        {content}<DotsThreeVertical size={21} weight="bold" aria-hidden="true" />
+      </button>
+    ) : <div key={player.userId} className="person">{content}</div>;
+  }
   async function toggleRosterPlayerPause(userId: string, currentPaused: boolean) {
     if (pauseRequestsRef.current.has(userId)) return;
     pauseRequestsRef.current.add(userId);
     const previousOverlay = pauseOverlays[userId];
     const isPaused = !currentPaused;
     setPauseError("");
-    setPauseNotice("");
+    setPlayerNotice("");
     setPauseOverlays((current) => ({
       ...current,
       [userId]: { isPaused, pending: true, conflictingRefreshes: 0 },
@@ -762,7 +802,9 @@ export default function LiveSession({
         isPaused,
       });
       const playerName = s?.players.find(player => player.userId === userId)?.user.name ?? "Player";
-      setPauseNotice(isPaused ? playingCourtFor(userId) ? `${playerName} will take a break after this game.` : `${playerName} is on break and won’t be assigned new games.` : `${playerName} is ready to play again.`);
+      setPlayerNotice(isPaused
+        ? playingCourtFor(userId) ? `${playerName} will pause after this game.` : `${playerName} is on break.`
+        : playingCourtFor(userId) ? `Break cancelled for ${playerName}.` : `${playerName} is ready to play again.`);
       setPauseOverlays((current) => ({
         ...current,
         [userId]: { isPaused, pending: false, conflictingRefreshes: 0 },
@@ -1142,13 +1184,14 @@ export default function LiveSession({
   }
   async function confirmControlAction() {
     if (!confirmation) return;
-    if (confirmation.kind === "court-player-rest") {
+    if (confirmation.kind === "court-player-rest" || confirmation.kind === "court-player-exclude") {
+      if (controlMatch?.id !== confirmation.matchId) throw new Error("This lineup changed. Open the court again.");
       await generateMatch({
         courtId: confirmation.courtId,
         forceReshuffle: true,
         excludedUserId: confirmation.playerId,
-        restUserId: confirmation.playerId,
         expectedMatchId: confirmation.matchId,
+        ...(confirmation.kind === "court-player-rest" ? { restUserId: confirmation.playerId } : {}),
       });
       return;
     }
@@ -1200,21 +1243,9 @@ export default function LiveSession({
     }
     await changeQueuedMatch("DELETE");
   }
-  function runCourtPlayerAction(kind: "exclude" | "pause") {
+  function pauseAndClearGame() {
     if (!courtPlayerAction) return;
     const target = courtPlayerAction;
-    if (kind === "exclude") {
-      void action.run(
-        () => generateMatch({
-          courtId: target.courtId,
-          forceReshuffle: true,
-          excludedUserId: target.player.id,
-        }),
-        finishControlAction,
-      );
-      return;
-    }
-
     const targetCourt = s?.courts.find((court) => court.id === target.courtId);
     const currentMatchPlayerIds = new Set(
       targetCourt?.currentMatch?.id === target.matchId
@@ -1309,6 +1340,7 @@ export default function LiveSession({
           />
           {!s && !resource.error && <p role="status">Loading session…</p>}
           {resource.error && !s && <button className="secondary" onClick={resource.retry}>Try again</button>}
+          {s?.status === "WAITING" && playerNotice && <p role="status" className="session-action-notice">{playerNotice}</p>}
           {s && s.status !== "WAITING" && (tab === "Courts" || ended) && <SessionDetailsSummary session={s} />}
           {canJoin && s && (tab === "Players" || s.status === "WAITING") && <SessionJoinProfilePanel code={code} sessionStatus={s.status} eligibleProfiles={s.eligibleProfiles ?? []} selectedSelf={s.selectedSelf ?? null} isInterclub={s.collabFormat === "INTERCLUB"} onJoined={profile => {
             resource.update(current => ({ ...current, viewerPlayerId: profile.playerId, selectedSelf: { playerId: profile.playerId, profileClubId: profile.profileClubId } }));
@@ -1334,6 +1366,7 @@ export default function LiveSession({
                   onOpenMember={openMember}
                   profileMemberIds={profileMemberIds}
                 >
+                  {finalPlayers.length > 0 && !shareImage.error && hint(tab, "recap")}
                   {getInterclubScore(s) ? <InterclubScoreboard session={s} /> : null}
                 </SessionFinishView>
               ) : <p role="status">Loading final results…</p>}
@@ -1356,6 +1389,8 @@ export default function LiveSession({
               onSettings={openLiveSettings}
               onShare={() => setShareMode("message")}
               onManagePlayers={() => setPlayerManagement({ screen: "players" })}
+              canOpenOptions={canOpenOptions}
+              onPlayerOptions={openOptions}
               onStart={() => void action.run(
                 () => api(endpoint + "/start", "POST"),
                 () => setTab("Courts"),
@@ -1375,6 +1410,7 @@ export default function LiveSession({
                 </small>
               </div>
               <InterclubScoreboard session={s} />
+              {hint(tab, courtHint)}
               {canManage && !lineupMode && (creatableOpenCourtIds.length > 0 || canQueueNextMatch) && (
                 <SessionMatchCreationToolbar
                   isHost={canManage && !lineupMode}
@@ -1408,7 +1444,7 @@ export default function LiveSession({
                         {groupLabel && <span className="court-group-label">{groupLabel}</span>}
                       </div>
                       <div className="court-heading-actions">
-                        {(canManage || !!match) && (
+                        {match && (
                           <button
                             className="icon-button court-more"
                             aria-label={`${court.label || "Court " + court.courtNumber} options`}
@@ -1439,6 +1475,7 @@ export default function LiveSession({
                                 >
                                   <Avatar name={player.name} url={player.avatarUrl} />
                                   <strong>{player.name}</strong>
+                                  <CaretRight size={14} aria-hidden="true" />
                                 </button>
                               ) : (
                                 <span className="match-player" key={player.id}>
@@ -1566,7 +1603,7 @@ export default function LiveSession({
                 <h2>Players</h2>
                 <div className="session-roster-tools">
                   <small>
-                    {s.players.filter((p) => isRosterPlayerPaused(p)).length} taking a break
+                    {s.players.length} total{pausedPlayers.length > 0 && ` · ${pausedPlayers.length} on break`}
                   </small>
                   <div className="session-roster-sort" role="group" aria-label="Sort players">
                     <button
@@ -1590,82 +1627,28 @@ export default function LiveSession({
                   </div>
                 </div>
               </div>
-              {pauseNotice && <p role="status" className="session-action-notice">{pauseNotice}</p>}
+              {playerNotice ? <p role="status" className="session-action-notice">{playerNotice}</p>
+                : hint(tab, canManageRoster && s.players.some(mayManagePlayer) ? "players" : participant ? "self" : undefined)}
               {canManageRoster && <button className="primary full" onClick={() => setPlayerManagement({ screen: "roster" })}><Plus size={18} />Add players</button>}
-              <div className="roster session-roster">
-                {activePlayers.map((p) => {
-                  const isPaused = isRosterPlayerPaused(p);
-                  const pauseLabel = isPaused ? "Resume" : ownsSessionSeat(p) ? playingCourtFor(p.userId) ? "Take a break after game" : "Take a break" : playingCourtFor(p.userId) ? "Pause after game" : "Pause";
-                  return (
-                    <div className="person" key={p.userId}>
-                      <Avatar name={p.user.name} url={p.user.avatarUrl} />
-                      <span className="person-info">
-                        <strong title={p.user.name}>{p.user.name}</strong>
-                        <small title={playerStatus(p)}>{playerStatus(p)} · {p.user.elo}</small>
-                      </span>
-                      {((canManageRoster && mayManagePlayer(p)) || ownsSessionSeat(p)) && (
-                        <button
-                          className="roster-pause-action"
-                          aria-label={`${pauseLabel} ${p.user.name}`}
-                          title={pauseLabel}
-                          disabled={pauseOverlays[p.userId]?.pending === true}
-                          onClick={() => void toggleRosterPlayerPause(p.userId, isPaused)}
-                        >
-                          {isPaused ? <Play size={16} /> : <Pause size={16} />}
-                        </button>
-                      )}
-                      {canManageRoster && mayManagePlayer(p) ? (
-                        <button type="button" className="icon-button" aria-label={`Options for ${p.user.name}`} onClick={() => setPlayerManagement({ screen: "players", playerId: p.userId })}><DotsThree size={20} /></button>
-                      ) : ownsSessionSeat(p) ? <button className="icon-button" aria-label={`Rest options for ${p.user.name}`} onClick={() => { setRestPlayerId(p.userId); setSheet("self-rest"); }}><DotsThree size={20} /></button> : null}
-                    </div>
-                  );
-                })}
-              </div>
+              {activePlayers.length > 0 && <div className="roster session-roster">{activePlayers.map(rosterRow)}</div>}
               {pausedPlayers.length > 0 && (
                 <section className="paused-players">
-                  <div className="section-heading">
-                    <h3>On break</h3>
-                    <small>{pausedPlayers.length} player{pausedPlayers.length === 1 ? "" : "s"}</small>
-                  </div>
-                  <div className="roster session-roster">
-                    {pausedPlayers.map((p) => (
-                      <div className="person" key={p.userId}>
-                        <Avatar name={p.user.name} url={p.user.avatarUrl} />
-                        <span className="person-info">
-                          <strong title={p.user.name}>{p.user.name}</strong>
-                          <small title={playerStatus(p)}>{playerStatus(p)}</small>
-                        </span>
-                        {((canManageRoster && mayManagePlayer(p)) || ownsSessionSeat(p)) && (
-                          <button
-                            className="roster-pause-action"
-                            aria-label={`Resume ${p.user.name}`}
-                            title="Resume"
-                            disabled={pauseOverlays[p.userId]?.pending === true}
-                            onClick={() => void toggleRosterPlayerPause(p.userId, true)}
-                          >
-                            <Play size={16} />
-                          </button>
-                        )}
-                        {canManageRoster && mayManagePlayer(p) && (
-                          <button type="button" className="icon-button" aria-label={`Options for ${p.user.name}`} onClick={() => setPlayerManagement({ screen: "players", playerId: p.userId })}><DotsThree size={20} /></button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                  <div className="section-heading"><h3>On break</h3></div>
+                  <div className="roster session-roster">{pausedPlayers.map(rosterRow)}</div>
                 </section>
               )}
             </>
           ) : (
             s && (
               <>
-                <LiveSessionStandings
+                {!standings.data && !standings.error ? <p role="status">Loading standings…</p> : <LiveSessionStandings
                   rows={standingRows}
                   groupsEnabled={s.poolsEnabled}
                   groupAName={s.poolAName ?? "Competitive"}
                   groupBName={s.poolBName ?? "Social"}
                   scoreLabel={s.type === SessionType.LADDER ? "net wins" : "points"}
                   onOpenMember={openMember}
-                />
+                />}
                 {canManage && <p className="muted">Finish the session to reveal the podium.</p>}
                 <details>
                   <summary>How standings work</summary>
@@ -1698,7 +1681,7 @@ export default function LiveSession({
       )}
       <Sheet open={!!sheet}
           title={
-            sheet === "self-rest" ? "Rest options" : sheet === "menu"
+            sheet === "guide" ? "Session guide" : sheet === "menu"
                 ? "Options"
                 : sheet === "end"
                   ? "Finish this session?"
@@ -1720,7 +1703,7 @@ export default function LiveSession({
                         ? "Details"
                       : sheet === "confirm-control"
                           ? confirmation?.kind === "court-player-rest"
-                            ? "Rest this match?"
+                            ? "Sit out this game?"
                             : confirmation?.kind === "court-undo"
                             ? "Clear court?"
                             : confirmation?.kind === "courts-clear"
@@ -1740,16 +1723,20 @@ export default function LiveSession({
           onClose={closeSheet}
         >
           <ErrorText error={action.error} />
-          {sheet === "self-rest" && restPlayer && ownsSessionSeat(restPlayer) ? (
-            <>
-              <p>{restPlayer.user.name}</p>
-              <button className="primary full" disabled={action.busy || (!restPlayer.skipNextMatchAt && isRosterPlayerPaused(restPlayer))} onClick={() => void action.run(() => api(`${endpoint}/players/${encodeURIComponent(restPlayer.userId)}/skip-next`, "PATCH", { skipNextMatch: !restPlayer.skipNextMatchAt }), () => setSheet(""))}>{restPlayer.skipNextMatchAt ? "Cancel skip" : "Skip next match"}</button>
-              <button className="secondary full" disabled={pauseOverlays[restPlayer.userId]?.pending} onClick={() => { void toggleRosterPlayerPause(restPlayer.userId, isRosterPlayerPaused(restPlayer)); setSheet(""); }}>{isRosterPlayerPaused(restPlayer) ? "Resume playing" : playingCourtFor(restPlayer.userId) ? "Take a break after game" : "Take a break"}</button>
-            </>
+          {sheet === "guide" && s ? (
+            <SessionGuide session={s} host={canManage} managePlayers={canManageRoster}
+              participant={participant} lineup={lineupMode} readOnly={readOnly}
+              navigate={destination => {
+                if (destination === "Session settings") return openLiveSettings();
+                closeSheet();
+                if (destination === "Match history") openHistory();
+                else setTab(destination);
+              }} />
           ) : sheet === "menu" ? (
             <>
               <Row title="Share session" icon={ShareNetwork} onClick={() => { setSheet(""); setShareMode("message"); }} />
               {canJoin && <Row title="Join session" icon={UsersThree} onClick={() => { setSheet(""); setTab("Players"); }} />}
+              <Row title="Session guide" icon={BookOpen} onClick={() => setSheet("guide")} />
               <Row title="Match history" icon={ClockCounterClockwise} onClick={() => { setSheet(""); openHistory(); }} />
               {canManage && !ended && <>
                 <Row title="Session settings" icon={GearSix} onClick={openLiveSettings} />
@@ -1994,7 +1981,7 @@ export default function LiveSession({
                                 <option value={SessionCrossoverFrequency.FREQUENT}>Often</option>
                               </select>
                             </label>
-                            <p className="live-settings-hint">Save this setting first, then use Manage players to assign groups. Each group needs at least two active players before the session can start.</p>
+                            <p className="live-settings-hint">Save, then open a player’s settings to assign their group. Each group needs at least two active players before the session can start.</p>
                           </>
                         )}
                       </section>
@@ -2110,25 +2097,27 @@ export default function LiveSession({
                   className="court-action-row"
                   aria-label={`Reshuffle without ${courtPlayerAction.player.name}`}
                   disabled={action.busy}
-                  onClick={() => runCourtPlayerAction("exclude")}
+                  onClick={() => startConfirmedControl({
+                    kind: "court-player-exclude",
+                    courtId: courtPlayerAction.courtId,
+                    matchId: courtPlayerAction.matchId,
+                    playerId: courtPlayerAction.player.id,
+                  })}
                 >
-                  Reshuffle without
+                  Reshuffle without {courtPlayerAction.player.name}
                 </button>
                 <button
                   type="button"
                   className="court-action-row"
                   disabled={action.busy}
-                  onClick={() => {
-                    setConfirmation({
-                      kind: "court-player-rest",
-                      courtId: courtPlayerAction.courtId,
-                      matchId: courtPlayerAction.matchId,
-                      playerId: courtPlayerAction.player.id,
-                    });
-                    setSheet("confirm-control");
-                  }}
+                  onClick={() => startConfirmedControl({
+                    kind: "court-player-rest",
+                    courtId: courtPlayerAction.courtId,
+                    matchId: courtPlayerAction.matchId,
+                    playerId: courtPlayerAction.player.id,
+                  })}
                 >
-                  Rest
+                  Sit out this game
                 </button>
                 <button
                   type="button"
@@ -2143,7 +2132,7 @@ export default function LiveSession({
           ) : sheet === "pause-court" && courtPlayerAction ? (
             <>
               <p>Pause {courtPlayerAction.player.name} and clear this unfinished game? Unsaved scores will be discarded. A replacement game will be created if enough players are available.</p>
-              <button className="primary full" onClick={() => runCourtPlayerAction("pause")}>Pause &amp; clear game</button>
+              <button className="primary full" onClick={() => pauseAndClearGame()}>Pause &amp; clear game</button>
               <button className="text-button" onClick={() => setSheet("court-player")}>Keep playing</button>
             </>
           ) : sheet === "court-details" && s && controlMatch ? (
@@ -2185,19 +2174,7 @@ export default function LiveSession({
                   </>}
                 </div>
               </>
-            ) : canManage && !lineupMode ? (
-              <>
-                <p className="control-intro">Set a specific 2v2 lineup for this open court.</p>
-                <button
-                  className="primary"
-                  disabled={action.busy || getManualPlayers({ kind: "court", courtId: courtControl.id }).length < 4}
-                  onClick={() => startManual({ kind: "court", courtId: courtControl.id })}
-                >
-                  Manual 2v2 match
-                </button>
-                {getManualPlayers({ kind: "court", courtId: courtControl.id }).length < 4 && <p className="muted">Four active players are required.</p>}
-              </>
-            ) : null
+            ) : <p>This game has ended.</p>
           ) : sheet === "confirm-control" && confirmation?.kind === "courts-clear" ? (
             <>
               <p>
@@ -2221,7 +2198,9 @@ export default function LiveSession({
           ) : sheet === "confirm-control" && confirmation ? (
             <>
               {confirmation.kind === "court-player-rest" ? (
-                <p>This counts as your turn.</p>
+                <p>Reshuffle without {courtPlayerAction?.player.name}? This counts as their turn. Unsaved scores will be lost.</p>
+              ) : confirmation.kind === "court-player-exclude" ? (
+                <p>Reshuffle without {courtPlayerAction?.player.name}? They’ll stay available and this won’t count as their turn. Unsaved scores will be lost.</p>
               ) : confirmation.kind === "court-reshuffle" ? (
                 <>
                   <fieldset className="court-action-list reshuffle-formats" disabled={action.busy || !reshuffleIsCurrent}>
@@ -2250,7 +2229,7 @@ export default function LiveSession({
                     : <p role="status">The match or score changed. Reopen court options to try again.</p>}
                 </>
               ) : confirmation.kind === "court-undo" ? (
-                <p>Return the four players on {courtControl?.label || `Court ${courtControl?.courtNumber ?? ""}`} to the available pool and clear this court?</p>
+                <p>Return the four players on {courtControl?.label || `Court ${courtControl?.courtNumber ?? ""}`} to the available pool and clear this court? Unsaved scores will be lost.</p>
               ) : (
                 <p>Remove the queued next match and return its players to the available pool?</p>
               )}
@@ -2261,14 +2240,14 @@ export default function LiveSession({
                   finishControlAction();
                 }, { backgroundRefresh: confirmation.kind === "court-undo" })}
               >
-                {confirmation.kind === "court-player-rest" ? "Confirm rest" : confirmation.kind === "court-reshuffle" ? "Reshuffle match" : confirmation.kind === "court-undo" ? "Clear court" : "Clear next match"}
+                {confirmation.kind === "court-player-rest" ? "Confirm sit out" : confirmation.kind === "court-reshuffle" || confirmation.kind === "court-player-exclude" ? "Reshuffle match" : confirmation.kind === "court-undo" ? "Clear court" : "Clear next match"}
               </button>
               <button className="text-button" disabled={action.busy} onClick={() => {
-                const returnSheet = confirmation.kind === "queue-clear" ? "next" : confirmation.kind === "court-player-rest" ? "court-player" : "court-controls";
+                const returnSheet = confirmation.kind === "queue-clear" ? "next" : confirmation.kind.startsWith("court-player-") ? "court-player" : "court-controls";
                 setConfirmation(null);
                 setSheet(returnSheet);
               }}>
-                {confirmation.kind === "court-player-rest" ? "Cancel" : "Keep current lineup"}
+                {confirmation.kind.startsWith("court-player-") ? "Cancel" : "Keep current lineup"}
               </button>
             </>
           ) : sheet === "manual-match" && manualTarget ? (
@@ -2422,9 +2401,39 @@ export default function LiveSession({
             <p>No match queued yet.</p>
           )}
       </Sheet>
+      {s && optionsPlayer && <PlayerOptions
+        key={optionsPlayer.userId}
+        code={code} session={s}
+        player={{ ...optionsPlayer, isPaused: isRosterPlayerPaused(optionsPlayer) }}
+        canManage={canManageRoster && mayManagePlayer(optionsPlayer)}
+        manageableClubIds={manageableClubIds}
+        onClose={() => setOptionsPlayerId(null)}
+        onChanged={refresh}
+        availability={{
+          status: playerStatus(optionsPlayer),
+          playing: !!playingCourtFor(optionsPlayer.userId),
+          hasPlayed: !!sessionStats.get(optionsPlayer.userId)?.matchesPlayed,
+          onPause: () => {
+            setOptionsPlayerId(null);
+            void toggleRosterPlayerPause(optionsPlayer.userId, isRosterPlayerPaused(optionsPlayer));
+          },
+          onSkipped: ({ skipNextMatchAt, queuedMatchAffected, queuedMatch }) => {
+            setPauseError("");
+            if (queuedMatchAffected) setQueuedMatchOverlay(null);
+            resource.update(current => ({
+              ...(queuedMatchAffected ? applyQueuedMatch(current, queuedMatch ?? null) : current),
+              players: current.players.map(p => p.userId === optionsPlayer.userId
+                ? { ...p, skipNextMatchAt } : p),
+            }), { urgent: true });
+            const name = optionsPlayer.user.name;
+            setPlayerNotice(optionsPlayer.skipNextMatchAt ? `Skip cancelled for ${name}.`
+              : skipNextMatchAt ? `${name} will skip one turn.` : `${name} skipped the queued match.`);
+          },
+        }}
+      />}
       {s && <LivePlayerManagement
         initialScreen={playerManagement?.screen}
-        initialPlayerId={playerManagement?.playerId}
+        onPlayerOptions={openOptions}
         code={code}
         session={s}
         open={!!playerManagement && canManageRoster && !ended}

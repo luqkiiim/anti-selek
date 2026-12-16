@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Clock3, Plus } from "lucide-react";
+import { ChevronDown, Clock3, Plus } from "lucide-react";
 import { buildCourtCreateOptionStates } from "@/components/session/courtCreateOptions";
 import type { CourtCreateOptionState } from "@/components/session/courtCreateOptions";
 import type { Court, Player, QueuedMatch } from "@/components/session/sessionTypes";
@@ -163,13 +163,14 @@ export function CourtMatchCreateMenu({
       <button
         className={styles.courtTrigger}
         type="button"
+        aria-label={`Match options for ${courtName}`}
         aria-expanded={menuOpen}
         aria-haspopup="dialog"
         disabled={isCreating}
         onClick={() => setMenuOpen((open) => !open)}
       >
-        <Plus aria-hidden="true" size={16} />
-        {isCreating ? "Creating..." : `Create on ${courtName}`}
+        {isCreating ? "Creating..." : "Match options"}
+        <ChevronDown aria-hidden="true" size={16} />
       </button>
       <Sheet
         open={menuOpen}

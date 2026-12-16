@@ -411,6 +411,33 @@ describe("LiveSession score and player controls", () => {
     expect(container.querySelector('[role="dialog"][aria-label="Remove player"]')).toBeNull();
   });
 
+  function rosterButton(name: string) {
+    return container.querySelector<HTMLButtonElement>(`button[aria-label="Options for ${name}"]`)!;
+  }
+
+  async function playerAction(name: string, label: string) {
+    await act(async () => rosterButton(name).click());
+    const button = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+      .find(item => item.textContent === label);
+    expect(button).toBeTruthy();
+    await act(async () => button!.click());
+  }
+
+  it("restricts availability to the signed-in player and hides host actions", async () => {
+    const session = sessionWithCourts([], [player("a", "Alice"), player("b", "Bob")]);
+    setup({ ...session, viewerCanManage: false, viewerPlayerId: "a" });
+    const view = <LiveSession code="TEST01" activeTab="Players" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />;
+    await act(async () => root.render(view));
+    expect(rosterButton("Bob")).toBeNull();
+    await act(async () => rosterButton("Alice").click());
+    expect(container.textContent).not.toContain("Remove from session");
+    expect(container.textContent).toContain("Skip next match");
+    mocks.sessionResource!.data = { ...session, viewerIsQuickAccess: true, viewerPlayerId: "a" };
+    await act(async () => root.render(<LiveSession code="TEST01" activeTab="Players" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
+    expect(rosterButton("Alice")).toBeNull();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it("keeps an active paused player on court and sends pause/resume payloads", async () => {
     const currentMatch = match("match-1", 1, 0, 0);
     const active = player(currentMatch.team1User1.id, currentMatch.team1User1.name);
@@ -420,18 +447,14 @@ describe("LiveSession score and player controls", () => {
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
     await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("nav[aria-label='Session tabs'] button")).find((button) => button.textContent === "Players")?.click());
 
-    const pause = container.querySelector<HTMLButtonElement>('button[aria-label="Pause after game Score Player 1A"]');
-    expect(pause).toBeTruthy();
-    await act(async () => pause?.click());
+    await playerAction(active.user.name, "Pause after game");
     expect(mocks.api).toHaveBeenCalledWith("/api/sessions/TEST01/pause-player", "POST", { playerId: active.userId, isPaused: true });
 
     active.isPaused = true;
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
     expect(container.textContent).toContain("Break after this game");
 
-    const resume = container.querySelector<HTMLButtonElement>('button[aria-label="Resume Paused Waiting"]');
-    expect(resume).toBeTruthy();
-    await act(async () => resume?.click());
+    await playerAction(pausedWaiting.user.name, "Resume");
     expect(mocks.api).toHaveBeenLastCalledWith("/api/sessions/TEST01/pause-player", "POST", { playerId: pausedWaiting.userId, isPaused: false });
     pausedWaiting.isPaused = false;
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
@@ -447,20 +470,20 @@ describe("LiveSession score and player controls", () => {
     mocks.sessionResource!.refresh.mockReturnValue(refresh.promise);
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
     await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("nav[aria-label='Session tabs'] button")).find(button => button.textContent === "Players")?.click());
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Pause Alice"]')!.click());
-    const resume = container.querySelector<HTMLButtonElement>('[aria-label="Resume Alice"]');
-    expect(resume).not.toBeNull();
+    await playerAction("Alice", "Pause");
+    const resume = rosterButton("Alice");
+    expect(resume.textContent).toContain("On break");
     expect(resume!.disabled).toBe(true);
-    expect(container.querySelector<HTMLButtonElement>('[aria-label="Pause Bob"]')!.disabled).toBe(false);
+    expect(rosterButton("Bob").disabled).toBe(false);
     await act(async () => resume!.click());
     expect(mocks.api).toHaveBeenCalledTimes(1);
     expect(mocks.standingsResource!.refresh).not.toHaveBeenCalled();
     // A poll started before the click must not undo the pending state.
     mocks.sessionResource!.data = { ...session, players: session.players.map(p => ({ ...p })) };
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
-    expect(container.querySelector('[aria-label="Resume Alice"]')).not.toBeNull();
+    expect(rosterButton("Alice").textContent).toContain("On break");
     await act(async () => save.resolve({}));
-    expect(container.querySelector('[aria-label="Resume Alice"]')).not.toBeNull();
+    expect(rosterButton("Alice").textContent).toContain("On break");
     expect(mocks.standingsResource!.refresh).not.toHaveBeenCalled();
     session.players[0].isPaused = true;
     await act(async () => refresh.resolve());
@@ -472,10 +495,10 @@ describe("LiveSession score and player controls", () => {
     mocks.api.mockReturnValue(save.promise);
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
     await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("nav[aria-label='Session tabs'] button")).find(button => button.textContent === "Players")?.click());
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Pause Alice"]')!.click());
-    expect(container.querySelector('[aria-label="Resume Alice"]')).not.toBeNull();
+    await playerAction("Alice", "Pause");
+    expect(rosterButton("Alice").textContent).toContain("On break");
     await act(async () => save.reject(new Error("Unable to pause Alice")));
-    expect(container.querySelector<HTMLButtonElement>('[aria-label="Pause Alice"]')!.disabled).toBe(false);
+    expect(rosterButton("Alice").disabled).toBe(false);
     expect(container.textContent).toContain("Unable to pause Alice");
   });
 
@@ -605,10 +628,13 @@ describe("LiveSession score and player controls", () => {
     expect(container.querySelectorAll('[role="dialog"] .court-action-row')).toHaveLength(3);
 
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Reshuffle without Score Player 1A"]')?.click());
+    expect(mocks.api).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="dialog"] .primary')!.click());
     expect(mocks.api).toHaveBeenCalledWith("/api/sessions/TEST01/generate-match", "POST", {
       courtId: "court-1",
       forceReshuffle: true,
       excludedUserId: "match-1-a",
+      expectedMatchId: "match-1",
     });
   });
 
@@ -618,14 +644,14 @@ describe("LiveSession score and player controls", () => {
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
 
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Player actions for Score Player 1A"]')?.click());
-    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === "Rest")?.click());
-    expect(container.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("Rest this match?");
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain("This counts as your turn.");
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === "Sit out this game")?.click());
+    expect(container.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("Sit out this game?");
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain("This counts as their turn.");
     await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === "Cancel")?.click());
     expect(mocks.api).not.toHaveBeenCalled();
 
-    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === "Rest")?.click());
-    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === "Confirm rest")?.click());
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === "Sit out this game")?.click());
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === "Confirm sit out")?.click());
     expect(mocks.api).toHaveBeenCalledWith("/api/sessions/TEST01/generate-match", "POST", {
       courtId: "court-rest",
       forceReshuffle: true,
@@ -689,8 +715,8 @@ describe("LiveSession score and player controls", () => {
     setup(session);
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
 
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Court 1 options"]')?.click());
-    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("[role=dialog] button")).find((button) => button.textContent === "Manual 2v2 match")?.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Match options for Court 1"]')!.click());
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("[role=dialog] button")).find((button) => button.textContent === "Manual")!.click());
     for (let i = 0; i < 4; i += 1) {
       const option = container.querySelectorAll<HTMLButtonElement>(".manual-player-option")[i];
       await act(async () => option.click());
@@ -1100,7 +1126,7 @@ describe("LiveSession score and player controls", () => {
 
     await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent?.includes("Create matches"))?.click());
     expect(mocks.api).toHaveBeenCalledWith("/api/sessions/TEST01/generate-match", "POST", { courtIds: ["court-1", "court-2"] });
-    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent === "Create on Court 1")?.click());
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.getAttribute("aria-label") === "Match options for Court 1")?.click());
     expect(container.textContent).toContain("Men's Court");
     expect(container.textContent).toContain("Women's Court");
     await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent === "Best Match")?.click());

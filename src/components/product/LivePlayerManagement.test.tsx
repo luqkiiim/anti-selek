@@ -132,8 +132,7 @@ describe("LivePlayerManagement", () => {
     expect(container.querySelector('[role="dialog"][aria-label="Ari Player"]')).not.toBeNull();
 
     const skipButton = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Skip next match"));
-    expect(skipButton?.className).toContain("pm-secondary");
-    expect(skipButton?.className).toContain("pm-full");
+    expect(skipButton).toBeTruthy();
 
     await act(async () => skipButton?.click());
 

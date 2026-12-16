@@ -1,5 +1,6 @@
 "use client";
 
+import { HintSettings } from "@/components/product/SessionHints";
 import type { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -456,6 +457,7 @@ export default function SettingsPage() {
               </form>
             </SectionCard>
 
+            <SectionCard title="On this device"><HintSettings userId={user.id} /></SectionCard>
             {user.googleConnection ? (
               <SectionCard title="Sign-in methods">
                 <GoogleConnection connected={user.googleConnection === "connected"} />

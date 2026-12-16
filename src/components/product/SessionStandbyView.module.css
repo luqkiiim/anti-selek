@@ -187,6 +187,8 @@
 }
 
 .playerItem {
+  display: flex;
+  align-items: center;
   min-width: 0;
   border-top: 1px solid #f0eae0;
 }

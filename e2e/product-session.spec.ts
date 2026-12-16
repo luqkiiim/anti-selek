@@ -1,5 +1,6 @@
+import { expectCurrentUi } from "./current-ui";
 import { expect, test } from "@playwright/test";
-import { signInAsAdmin } from "./helpers";
+import { playerAction, signInAsAdmin } from "./helpers";
 
 test("prototype host can reach court controls, player management, and match history", async ({ page }) => {
   test.setTimeout(150_000);
@@ -10,6 +11,7 @@ test("prototype host can reach court controls, player management, and match hist
   await page.getByRole("button", { name: /E2E Score Club/ }).click();
   await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await page.getByRole("button", { name: "Continue hosting" }).click();
+  await expectCurrentUi(page, "session");
   await expect(page.getByRole("button", { name: "Court 1 options" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose next match manually" })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -33,8 +35,8 @@ test("prototype host can reach court controls, player management, and match hist
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Team 1 score" })).toHaveCount(0);
   await page.getByRole("navigation", { name: "Session navigation" }).getByRole("button", { name: "Players" }).click();
-  await page.getByRole("button", { name: "Resume Score Player 1", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Pause Score Player 1", exact: true })).toBeVisible();
+  await playerAction(page, "Score Player 1", "Resume");
+  await expect(page.getByRole("button", { name: "Options for Score Player 1", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Session navigation" }).getByRole("button", { name: "Courts" }).click();
   await page.getByRole("button", { name: "Create matches", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Team 1 score" })).toBeVisible();
@@ -56,20 +58,22 @@ test("prototype host can reach court controls, player management, and match hist
   await page.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("navigation", { name: "Session navigation" }).getByRole("button", { name: "Players" }).click();
-  await page.getByRole("button", { name: "Add players", exact: true }).click();
-  await page.getByRole("dialog", { name: "Add players", exact: true }).getByRole("button", { name: "Players", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Players" })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 700 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByText("In rotation")).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "Players" }).getByText("0 taking a break")).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "Players" }).getByRole("button", { name: "Skip next match" })).toHaveCount(0);
-  await page.getByRole("dialog", { name: "Players" }).getByRole("button", { name: "Options for Score Player 1" }).click();
-  await expect(page.getByRole("dialog", { name: "Score Player 1" }).getByRole("button", { name: "Skip next match" })).toBeVisible();
-  await page.getByRole("dialog", { name: "Score Player 1" }).getByRole("button", { name: "Players", exact: true }).click();
-  await page.screenshot({ path: "test-results/prototype-players-320.png" });
-  await expect(page.getByRole("dialog", { name: "Players", exact: true }).getByRole("button", { name: "Add players", exact: true })).toBeVisible();
-  await page.getByRole("dialog", { name: "Players", exact: true }).getByRole("button", { name: "Add players", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Skip next match" })).toHaveCount(0);
+  const row = page.getByRole("button", { name: "Options for Score Player 1", exact: true });
+  await row.click();
+  await expect(page.getByRole("dialog", { name: "Score Player 1", exact: true })).toBeVisible();
+  const skip = page.getByRole("button", { name: "Skip next match", exact: true });
+  await skip.click({ trial: true });
+  await page.screenshot({ path: "test-results/player-options-320.png" });
+  await skip.click();
+  await expect(row).toContainText("Skipping next");
+  await page.screenshot({ path: "test-results/product-players-320.png" });
+  await playerAction(page, "Score Player 1", "Cancel skip");
+  await expect(row).not.toContainText("Skipping next");
+  await page.getByRole("button", { name: "Add players", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add players", exact: true })).toBeVisible();
   await expect(page.getByText("Everyone in this roster is already here.")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
@@ -100,7 +104,7 @@ test("prototype host can reach court controls, player management, and match hist
   await page.screenshot({ path: "test-results/prototype-standings-390.png", fullPage: true });
   await page.getByRole("navigation", { name: "Session navigation" }).getByRole("button", { name: "Courts" }).click();
   await expect(page.getByRole("navigation", { name: "Session navigation" }).getByRole("button", { name: "Courts" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Create on North Court" }).click();
+  await page.getByRole("button", { name: "Match options for North Court" }).click();
   await expect(page.getByRole("dialog", { name: "Create on North Court" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Best Match" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Manual" })).toBeVisible();

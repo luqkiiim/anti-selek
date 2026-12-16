@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page, type APIResponse } from "@playwright/test";
 import { e2eDatabaseUrl } from "./env";
-import { signInAsAdmin } from "./helpers";
+import { playerAction, signInAsAdmin } from "./helpers";
 
 type Participant = { id: string; name: string };
 type Match = {
@@ -152,9 +152,9 @@ for (const count of [22, 24]) {
       await ok(await page.request.post(`/api/sessions/${code}/pause-player`, { data: { playerId: player.userId, isPaused: true } }));
     }
     await page.goto(`/session/${code}?tab=players`);
-    await page.getByRole("button", { name: `Pause ${resumed.user.name}`, exact: true }).click();
-    await page.getByRole("button", { name: `Resume ${resumed.user.name}`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `Pause ${resumed.user.name}`, exact: true })).toBeVisible();
+    await playerAction(page, resumed.user.name, "Pause");
+    await playerAction(page, resumed.user.name, "Resume");
+    await expect(page.getByRole("button", { name: `Options for ${resumed.user.name}`, exact: true })).toBeVisible();
     await ok(await page.request.patch(`/api/sessions/${code}/players/${skipping.userId}/skip-next`, { data: { skipNextMatch: true } }));
     const guest = await (await ok(await page.request.post(`/api/sessions/${code}/guests`, { data: { name: "Capacity late arrival", gender: "MALE", pool } }))).json();
     const changed = await read(page, code);

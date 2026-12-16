@@ -40,3 +40,17 @@
 @media (max-width: 360px) {
   .pm-roster-picker .pm-player-heading > .pm-secondary { padding-inline: 9px; font-size: 12px; }
 }
+.product-sheet:has(.pm-player-options) h2 { min-width: 0; overflow-wrap: anywhere; }
+.sheet-content .pm-current-status { color: #725e82; font-size: 14px; margin-top: -6px; overflow-wrap: anywhere; }
+.sheet-content .pm-player-options .court-action-row, .pm-player-options .pm-preferences > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 52px;
+}
+.pm-player-options .pm-preferences { color: var(--ink); padding: 0; }
+.pm-player-options .pm-preferences:first-child { border-top: 0; }
+.pm-player-options .pm-preferences + .court-action-row { border-top: 1px solid var(--line); }
+.pm-preferences > div { display: grid; gap: 12px; padding: 0 14px 16px; }
+.pm-player-options svg { flex-shrink: 0; }

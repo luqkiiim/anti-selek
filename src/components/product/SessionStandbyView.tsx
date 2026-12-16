@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings2 } from "lucide-react";
+import { EllipsisVertical, Settings2 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import {
   getBalanceMetricLabel,
@@ -23,6 +23,8 @@ export interface SessionStandbyViewProps {
   onSettings: () => void;
   onShare?: () => void;
   onManagePlayers: () => void;
+  canOpenOptions?: (player: SessionData["players"][number]) => boolean;
+  onPlayerOptions?: (player: SessionData["players"][number]) => void;
   onStart: () => void;
   onOpenMember?: (memberId: string) => void;
   profileMemberIds?: ReadonlySet<string> | readonly string[];
@@ -45,6 +47,8 @@ export function SessionStandbyView({
   onSettings,
   onShare,
   onManagePlayers,
+  canOpenOptions,
+  onPlayerOptions,
   onStart,
   onOpenMember,
   profileMemberIds,
@@ -143,7 +147,7 @@ export function SessionStandbyView({
                 includesProfileMember(profileMemberIds, player.userId);
               const details = [
                 player.isGuest ? "Guest" : null,
-                player.isPaused ? "Paused" : null,
+                player.isPaused ? "On break" : player.skipNextMatchAt ? "Skipping next" : null,
               ].filter(Boolean);
               const summary = (
                 <>
@@ -161,7 +165,7 @@ export function SessionStandbyView({
                         {details.map((detail) => (
                           <span
                             className={
-                              detail === "Paused"
+                              detail !== "Guest"
                                 ? styles.pausedTag
                                 : styles.guestTag
                             }
@@ -189,6 +193,12 @@ export function SessionStandbyView({
                     </button>
                   ) : (
                     <div className={styles.playerRow}>{summary}</div>
+                  )}
+                  {onPlayerOptions && canOpenOptions?.(player) && (
+                    <button className="icon-button" aria-label={`Options for ${player.user.name}`}
+                      aria-haspopup="dialog" disabled={busy} onClick={() => onPlayerOptions(player)}>
+                      <EllipsisVertical size={19} />
+                    </button>
                   )}
                 </li>
               );
