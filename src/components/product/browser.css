@@ -411,6 +411,7 @@
 .product-sheet .club-members-list li + li { border-top: 1px solid #eee5ef; }
 .product-sheet .club-members-list .avatar { width: 40px; height: 40px; flex: 0 0 40px; }
 .product-sheet .club-members-list strong { min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+.product-sheet .club-members-list .pill { margin-left: auto; flex-shrink: 0; font-weight: 800; }
 
 .product-root .club-activity-totals {
   display: grid;
