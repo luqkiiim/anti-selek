@@ -1,6 +1,7 @@
 "use client";
 
 import { HintSettings } from "./SessionHints";
+import { HomeScreenInstall } from "./HomeScreenInstall";
 import { useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { Camera } from "@phosphor-icons/react";
@@ -102,6 +103,7 @@ function AccountForm({ initial, onSaved, clubContext, disabled }: { initial: Acc
           {(user.canRenameName || user.canChangeGender || clubContext) && <button type="submit" className="primary full" disabled={action.busy || (!nameChanged && !genderChanged && !preferencesChanged) || !name.trim()}>{action.busy ? "Saving…" : "Save changes"}</button>}
         </form>
         {!user.isQuickAccess && <HintSettings userId={user.id} />}
+        <HomeScreenInstall placement="settings" />
         <button type="button" className="text-button account-signout" onClick={() => void signOut({ callbackUrl: "/signin" })}>Sign out</button>
       </>}
     </fieldset>

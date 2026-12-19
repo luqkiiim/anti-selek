@@ -36,6 +36,7 @@ import {
 } from "./Primitives";
 import { Pager, type PagerNavigation } from "./Pager";
 import { SessionUpdate } from "./SessionUpdate";
+import { HomeScreenInstall } from "./HomeScreenInstall";
 import { ClubHighlights } from "./ClubHighlights";
 import { NewSessionPlayerForm } from "./NewSessionPlayerForm";
 import { ClubMembersSheet } from "./ClubMembersSheet";
@@ -323,6 +324,7 @@ export default function Club({
                 {playerNotice && <p role="status">{playerNotice}</p>}
               </div>
               {recent && <SessionUpdate session={recent} onOpen={() => { setRecap(recent); if (onRoute) onRoute(changeAppQuery(clubHref(club.id, "recap", readOnly), { session: recent.code })); else go("recap"); }} />}
+              <HomeScreenInstall placement="banner" />
                 <section className="club-activity-totals" aria-label="Club activity">
                   <button type="button" onClick={() => go("sessions")} aria-label={`${(data.clubPulse?.metrics.completedTournaments ?? completedSessions.length).toLocaleString()} Sessions, view sessions`}>
                     <CalendarBlank size={19} aria-hidden="true" />
