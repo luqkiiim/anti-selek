@@ -392,7 +392,7 @@ describe("PlayerHistoryProfile", () => {
       await Promise.resolve();
     });
     const removeButton = Array.from(document.body.querySelectorAll("button")).find(
-      (button) => button.textContent?.trim() === "Remove"
+      (button) => button.textContent?.trim() === "Remove photo"
     );
     await act(async () => {
       removeButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

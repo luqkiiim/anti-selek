@@ -8,7 +8,11 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { AvatarUploader } from "@/components/ui/AvatarUploader";
 import { GoogleConnection } from "@/components/GoogleSignIn";
-import { FlashMessage, HeroCard, SectionCard } from "@/components/ui/chrome";
+import { ArrowLeft } from "@phosphor-icons/react";
+import { AppShell } from "@/components/app/AppShell";
+import { ErrorText } from "@/components/product/Primitives";
+import { AccountLoading } from "@/components/product/AccountPage";
+import "./settings.css";
 import { deleteAccountAvatar, uploadAccountAvatar } from "@/lib/avatarClient";
 import { getCurrentAppPath, withCallbackUrl } from "@/lib/authCallback";
 import { normalizeNameLookupKey } from "@/lib/quickAccess";
@@ -275,211 +279,82 @@ export default function SettingsPage() {
   };
 
   if (status === "loading" || loading) {
-    return (
-      <div className="app-page flex items-center justify-center px-6">
-        <div className="app-panel px-8 py-8">
-          <p className="app-eyebrow">Loading settings</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (pageError && !user) {
-    return (
-      <main className="app-page">
-        <div className="app-shell-narrow space-y-6">
-          <HeroCard
-            eyebrow="Account settings"
-            title="Account settings"
-            description="Manage the name, gender, and photo on your account."
-            backHref="/"
-          />
-          <FlashMessage tone="error">{pageError}</FlashMessage>
-        </div>
-      </main>
-    );
-  }
-
-  if (!user) {
-    return null;
+    return <AccountLoading>Loading settings…</AccountLoading>;
   }
 
   return (
-    <main className="app-page">
-      <div className="app-shell-narrow space-y-6">
-        <HeroCard
-          eyebrow="Account settings"
-          title="Account settings"
-          description="Manage account details. These settings do not change your sporting profiles."
-          backHref="/"
-        />
-
-        {successMessage ? (
-          <FlashMessage tone="success">{successMessage}</FlashMessage>
-        ) : null}
-        {pageError ? <FlashMessage tone="error">{pageError}</FlashMessage> : null}
-
-        {!isFullAccount ? (
-          <SectionCard
-            eyebrow="Unavailable"
-            title="Settings require a full account"
-            description="Quick-access profiles and placeholder accounts cannot manage account settings."
-          >
-            <Link href="/" className="app-button-secondary px-4 py-2">
-              Return home
-            </Link>
-          </SectionCard>
-        ) : (
-          <>
-            <SectionCard
-              eyebrow="Account detail"
-              title="Account gender"
-              description="This is account metadata. Sporting profiles keep their own gender and mixed-pairing preferences."
-              action={
-                <span
-                  className={`app-chip ${
-                    user.gender === PlayerGender.UNSPECIFIED
-                      ? "app-chip-warning"
-                      : "app-chip-neutral"
-                  }`}
-                >
-                  {user.gender === PlayerGender.UNSPECIFIED
-                    ? "Required"
-                    : "Saved"}
-                </span>
-              }
-            >
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  {[PlayerGender.MALE, PlayerGender.FEMALE].map((gender) => {
-                    const selected = user.gender === gender;
-                    return (
-                      <button
-                        key={gender}
-                        type="button"
-                        aria-pressed={selected}
-                        disabled={savingGender}
-                        onClick={() => void handleSaveGender(gender)}
-                        className={`min-h-11 rounded-xl border px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                          selected
-                            ? "border-blue-300 bg-blue-50 text-blue-700"
-                            : "border-gray-200 bg-white text-gray-700 hover:border-blue-200"
-                        }`}
-                      >
+    <AppShell ready>
+      <div className="pc-app">
+        <header className="pc-header">
+          <Link className="icon-button" href="/" aria-label="Back"><ArrowLeft size={23} /></Link>
+          <h1>Account settings</h1>
+          <span className="icon-button" aria-hidden="true" />
+        </header>
+        <main className="pc-scroll">
+          <div className="account-page">
+            <ErrorText error={pageError} />
+            {successMessage && <p role="status" className="account-saved">{successMessage}</p>}
+            {user && (!isFullAccount ? (
+              <section>
+                <h2>Settings require a full account</h2>
+                <Link href="/" className="secondary">Return home</Link>
+              </section>
+            ) : (
+              <>
+                <section aria-label="Account photo">
+                  <AvatarUploader name={user.name} avatarUrl={user.avatarUrl}
+                    onUpload={handleUploadAvatar} onRemove={handleRemoveAvatar} />
+                  <p className="muted">These settings do not change your sporting profiles. Sporting profile photos are managed on each Player profile.</p>
+                </section>
+                <form onSubmit={handleSaveName}>
+                  <label className="field-label" htmlFor="account-name">
+                    <span>Account name {!user.canRenameName && <small>Rename used</small>}</span>
+                    <input id="account-name" type="text" value={draftName} maxLength={80}
+                      disabled={!user.canRenameName || savingName}
+                      onChange={event => {
+                        setDraftName(event.target.value);
+                        setNameError("");
+                        setSuccessMessage("");
+                      }} />
+                  </label>
+                  <p className="muted">
+                    {user.canRenameName ? "You can only change your account name once."
+                      : renameUsedLabel ? `Your one-time rename was used on ${renameUsedLabel}.`
+                      : "Your one-time rename has already been used."}
+                  </p>
+                  <ErrorText error={nameError} />
+                  {user.canRenameName && <button className="primary full" type="submit"
+                    disabled={savingName || !normalizeNameLookupKey(trimmedDraftName) || !hasNameChange}>
+                    {savingName ? "Saving…" : "Save account name"}
+                  </button>}
+                </form>
+                <section aria-labelledby="account-gender-title">
+                  <h2 id="account-gender-title">
+                    Account gender {user.gender === PlayerGender.UNSPECIFIED && <small>Required</small>}
+                  </h2>
+                  <div className="account-gender">
+                    {[PlayerGender.MALE, PlayerGender.FEMALE].map(gender =>
+                      <button key={gender} type="button" aria-pressed={user.gender === gender}
+                        disabled={savingGender} onClick={() => void handleSaveGender(gender)}>
                         {gender === PlayerGender.FEMALE ? "Female" : "Male"}
                       </button>
-                    );
-                  })}
-                </div>
-                <p className="text-sm text-gray-600">
-                  This value does not update a Player profile or affect
-                  tournament pairing.
-                </p>
-                {genderError ? (
-                  <p className="text-sm font-semibold text-rose-600">
-                    {genderError}
-                  </p>
-                ) : null}
-              </div>
-            </SectionCard>
-
-            <SectionCard
-              eyebrow="Account detail"
-              title="One-time account name change"
-              description="This changes your account display name. Sporting profile names are managed separately."
-              action={
-                <span
-                  className={`app-chip ${
-                    user.canRenameName
-                      ? "app-chip-warning"
-                      : "app-chip-neutral"
-                  }`}
-                >
-                  {user.canRenameName ? "1 rename left" : "Rename used"}
-                </span>
-              }
-            >
-              <form onSubmit={handleSaveName} className="space-y-4">
-                <div className="space-y-2">
-                  <label
-                    htmlFor="account-name"
-                    className="text-sm font-semibold text-gray-900"
-                  >
-                    Account name
-                  </label>
-                  <input
-                    id="account-name"
-                    type="text"
-                    value={draftName}
-                    onChange={(event) => {
-                      setDraftName(event.target.value);
-                      setNameError("");
-                      setSuccessMessage("");
-                    }}
-                    disabled={!user.canRenameName || savingName}
-                    className="field"
-                    maxLength={80}
-                  />
-                </div>
-
-                <div className="space-y-2 text-sm text-gray-600">
-                  <p>
-                    Choose carefully. You can only change your account name once
-                    from this page.
-                  </p>
-                  {user.canRenameName ? (
-                    <p>Your avatar can be updated separately at any time.</p>
-                  ) : renameUsedLabel ? (
-                    <p>Your one-time rename was used on {renameUsedLabel}.</p>
-                  ) : (
-                    <p>Your one-time rename has already been used.</p>
-                  )}
-                </div>
-
-                {nameError ? (
-                  <p className="text-sm font-semibold text-rose-600">
-                    {nameError}
-                  </p>
-                ) : null}
-
-                <button
-                  type="submit"
-                  disabled={
-                    savingName ||
-                    !user.canRenameName ||
-                    !normalizeNameLookupKey(trimmedDraftName) ||
-                    !hasNameChange
-                  }
-                  className="app-button-primary px-4 py-2"
-                >
-                  {savingName ? "Saving..." : "Save account name"}
-                </button>
-              </form>
-            </SectionCard>
-
-            <SectionCard title="On this device"><HintSettings userId={user.id} /></SectionCard>
-            {user.googleConnection ? (
-              <SectionCard title="Sign-in methods">
-                <GoogleConnection connected={user.googleConnection === "connected"} />
-              </SectionCard>
-            ) : null}
-
-            <SectionCard
-              eyebrow="Avatar"
-              title="Account photo"
-              description="Upload, crop, replace, or remove your account photo. Sporting profile photos are managed on each Player profile."
-            >
-              <AvatarUploader
-                name={user.name}
-                avatarUrl={user.avatarUrl}
-                helperText="This photo represents your account. Player profiles have separate photos. We compress the final crop before saving."
-                onUpload={handleUploadAvatar}
-                onRemove={handleRemoveAvatar}
-              />
-            </SectionCard>
-          </>
-        )}
+                    )}
+                  </div>
+                  <ErrorText error={genderError} />
+                </section>
+                {user.googleConnection && <section>
+                  <h2>Sign-in methods</h2>
+                  <GoogleConnection connected={user.googleConnection === "connected"} />
+                </section>}
+                <section>
+                  <h2>On this device</h2>
+                  <HintSettings userId={user.id} />
+                </section>
+              </>
+            ))}
+          </div>
+        </main>
       </div>
-    </main>
+    </AppShell>
   );
 }

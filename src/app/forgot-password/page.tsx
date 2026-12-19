@@ -1,8 +1,9 @@
 "use client";
 
+import { AccountPage } from "@/components/product/AccountPage";
+import styles from "@/components/product/AccountPage.module.css";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, Mail } from "lucide-react";
 import { FlashMessage } from "@/components/ui/chrome";
 
 const GENERIC_SUCCESS_MESSAGE =
@@ -52,86 +53,45 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <main className="app-page flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-5xl">
-        <div className="grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
-          <section className="app-panel relative overflow-hidden px-6 py-8 sm:px-8">
-            <div className="relative">
-              <p className="app-eyebrow">Account recovery</p>
-              <h1 className="mt-3 app-title text-gray-900">
-                Reset your account password by email.
-              </h1>
-              <p className="mt-4 max-w-xl text-sm text-gray-600 sm:text-base">
-                If you signed up with Google, use Google to sign in.
-                Enter your email and we&apos;ll send a recovery link if the
-                account exists.
-              </p>
-
-              <div className="mt-8 space-y-3">
-                <div className="app-panel-muted p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-500">
-                    Recovery path
-                  </p>
-                  <p className="mt-2 text-sm font-semibold text-gray-900">
-                    Club admins do not manage normal password recovery for
-                    claimed accounts anymore.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="app-panel px-6 py-8 sm:px-8">
-            <p className="app-eyebrow">Send reset link</p>
-            <h2 className="mt-3 text-2xl font-semibold text-gray-900">
-              Forgot password
-            </h2>
-            <p className="mt-2 text-sm text-gray-600">
-              We&apos;ll email a reset link if the address belongs to a claimed
-              player account.
-            </p>
-
-            <div className="mt-6 space-y-4">
-              {error ? <FlashMessage tone="error">{error}</FlashMessage> : null}
-              {success ? (
-                <FlashMessage tone="success">{success}</FlashMessage>
-              ) : null}
-            </div>
-
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              <label className="block space-y-2 text-sm font-medium text-gray-900">
-                <span>Email</span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  className="field"
-                  required
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="app-button-primary w-full"
-              >
-                <Mail aria-hidden="true" size={17} />
-                {loading ? "Sending..." : "Email reset link"}
-              </button>
-            </form>
-
-            <p className="mt-6 text-sm text-gray-600">
-              <Link
-                href="/signin"
-                className="inline-flex items-center gap-2 font-semibold text-blue-600 hover:underline"
-              >
-                <ArrowLeft aria-hidden="true" size={15} />
-                Back to sign in
-              </Link>
-            </p>
-          </section>
-        </div>
+    <AccountPage title="Forgot password" eyebrow="Account recovery">
+      <p className={styles.description}>Enter your email to request a reset link. If you signed up with Google, use Google to sign in.</p>
+      <div className={styles.messages}>
+        {error ? <FlashMessage tone="error">{error}</FlashMessage> : null}
+        {success ? (
+          <FlashMessage tone="success">{success}</FlashMessage>
+        ) : null}
       </div>
-    </main>
+
+      <form onSubmit={handleSubmit} className={styles.form}>
+        <label className={styles.fieldLabel}>
+          <span>Email</span>
+          <input
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className={styles.field}
+            required
+          />
+        </label>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className={styles.primaryButton}
+        >
+          {loading ? "Sending..." : "Email reset link"}
+        </button>
+      </form>
+
+      <p className={styles.footer}>
+        <Link
+          href="/signin"
+          className={styles.link}
+        >
+          Back to sign in
+        </Link>
+      </p>
+    </AccountPage>
   );
 }

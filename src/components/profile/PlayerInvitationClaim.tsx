@@ -1,5 +1,7 @@
 "use client";
 
+import { AccountPage } from "@/components/product/AccountPage";
+import styles from "@/components/product/AccountPage.module.css";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -82,7 +84,7 @@ function HistoricalInvitationReceipt({
   const receipt = context.completedReceipt;
   if (!receipt) {
     return (
-      <section className="app-panel space-y-3 p-5" aria-label="Older invitation">
+      <section className={styles.form} aria-label="Older invitation">
         <h2 className="text-xl font-bold">This older invitation is no longer active</h2>
         <p>
           Older correction and access-restoration invitations can no longer change profile ownership or club access.
@@ -93,7 +95,7 @@ function HistoricalInvitationReceipt({
   }
 
   return (
-    <section className="app-panel space-y-3 p-5" aria-label="Completed historical invitation">
+    <section className={styles.form} aria-label="Completed historical invitation">
       <h2 className="text-xl font-bold">Historical invitation completed</h2>
       <p>
         This older {context.purpose === "CORRECTION" ? "profile correction" : "access restoration"} was completed on{" "}
@@ -108,7 +110,7 @@ function HistoricalInvitationReceipt({
       <p>
         Access outcome: {receipt.accessOutcome}. Access before: {accessText(receipt.accessBefore)}; after: {accessText(receipt.accessAfter)}.
       </p>
-      <Link className="app-button-primary inline-block px-4 py-2" href={receipt.destination}>
+      <Link className={styles.primaryButton} href={receipt.destination}>
         Continue to club
       </Link>
     </section>
@@ -208,37 +210,31 @@ export function PlayerInvitationClaim({ invitationId }: { invitationId: string }
   const quickAccess = !!session?.user?.isQuickAccess;
 
   return (
-    <main className="mx-auto max-w-lg space-y-5 p-6">
-      <Link href="/">Anti-Selek</Link>
-      <h1 className="text-2xl font-bold">
-        {claimContext
-          ? "Claim your club profile"
-          : legacyContext?.completedReceipt
-            ? "Invitation record"
-            : "Player invitation"}
-      </h1>
-      {error ? <p role="alert">{error}</p> : null}
+    <AccountPage homeLink eyebrow="Club invitation" title={
+      claimContext ? "Claim your club profile" : legacyContext?.completedReceipt ? "Invitation record" : "Player invitation"
+    }>
+      {error ? <p role="alert" className="signup-field-error">{error}</p> : null}
       {!context && !error ? <p role="status">Loading invitation…</p> : null}
       {unavailableContext ? (
-        <section className="app-panel space-y-3 p-5" aria-label="Invitation unavailable">
+        <section className={styles.form} aria-label="Invitation unavailable">
           <p>{unavailableContext.message}</p>
           {status === "unauthenticated" ? (
-            <Link className="app-button-secondary inline-block px-4 py-2" href={withCallbackUrl("/signin", path)}>
+            <Link className={styles.secondaryButton} href={withCallbackUrl("/signin", path)}>
               Sign in to continue
             </Link>
           ) : null}
         </section>
       ) : null}
       {genericContext ? (
-        <section className="app-panel space-y-3 p-5" aria-label="Invitation account required">
+        <section className={styles.form} aria-label="Invitation account required">
           <p>{genericContext.message}</p>
           {status === "unauthenticated" ? (
-            <Link className="app-button-primary inline-block px-4 py-2" href={withCallbackUrl("/signin", path)}>
+            <Link className={styles.primaryButton} href={withCallbackUrl("/signin", path)}>
               Sign in to continue
             </Link>
           ) : null}
           {status === "authenticated" ? (
-            <button type="button" className="app-button-secondary px-4 py-2" disabled={busy} onClick={() => void switchAccount()}>
+            <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void switchAccount()}>
               Switch account
             </button>
           ) : null}
@@ -247,7 +243,7 @@ export function PlayerInvitationClaim({ invitationId }: { invitationId: string }
       {legacyContext ? <HistoricalInvitationReceipt context={legacyContext} /> : null}
       {claimContext ? (
         <>
-          <section className="app-panel space-y-3 p-5" aria-label="Invited club profile">
+          <section className={styles.invitation} aria-label="Invited club profile">
             {claimContext.player.avatarUrl ? (
               <Image src={claimContext.player.avatarUrl} alt="" width={80} height={80} unoptimized />
             ) : null}
@@ -260,31 +256,31 @@ export function PlayerInvitationClaim({ invitationId }: { invitationId: string }
           </section>
           {status === "loading" ? <p>Checking account…</p> : null}
           {status === "unauthenticated" ? (
-            <div className="flex flex-wrap gap-3">
-              <Link className="app-button-primary px-4 py-2" href={withCallbackUrl("/signin", path)}>Sign in to claim</Link>
-              <Link className="app-button-secondary px-4 py-2" href={withCallbackUrl("/signup", path)}>Create an account</Link>
+            <div className={styles.form}>
+              <Link className={styles.primaryButton} href={withCallbackUrl("/signin", path)}>Sign in to claim</Link>
+              <Link className={styles.secondaryButton} href={withCallbackUrl("/signup", path)}>Create an account</Link>
             </div>
           ) : null}
           {status === "authenticated" ? (
-            <section className="app-panel-muted space-y-3 p-4">
+            <section className={styles.form}>
               <p>You&apos;re claiming as <strong>{session?.user?.name}</strong>.</p>
-              <p className="text-sm text-gray-600">
-                Your account photo takes priority; if you have none, this profile&apos;s photo is used. Match history and rating stay with this profile.
+              <p className={styles.help}>
+                Your account photo takes priority. If you have none, this profile&apos;s photo is used. Match history and rating stay with this profile.
               </p>
               {quickAccess ? (
                 <p>Quick access cannot claim a profile. Sign in with a full account.</p>
               ) : (
-                <button className="app-button-primary px-4 py-2" type="button" disabled={busy} onClick={() => void claim()}>
+                <button className={styles.primaryButton} type="button" disabled={busy} onClick={() => void claim()}>
                   {busy ? "Working…" : "Claim my profile"}
                 </button>
               )}
-              <button className="app-button-secondary px-4 py-2" type="button" disabled={busy} onClick={() => void switchAccount()}>
+              <button className={styles.secondaryButton} type="button" disabled={busy} onClick={() => void switchAccount()}>
                 Switch account
               </button>
             </section>
           ) : null}
         </>
       ) : null}
-    </main>
+    </AccountPage>
   );
 }

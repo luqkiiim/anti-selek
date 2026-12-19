@@ -1,0 +1,19 @@
+.account-page {
+  max-width: 540px;
+  margin: auto;
+  padding: 0 20px calc(32px + env(safe-area-inset-bottom, 0px));
+}
+.account-page > section, .account-page > form {
+  display: grid;
+  gap: 12px;
+  padding-block: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.account-page h2 { font-size: 15px; }
+.account-page .field-label { margin: 0; }
+.account-page .muted { font-size: 13px; line-height: 1.5; }
+.account-page small { margin-left: 8px; color: var(--muted); font-weight: 600; }
+.account-gender { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #f1eaf8; }
+.account-gender button { flex: 1; min-height: 44px; border-radius: 11px; font-weight: 700; }
+.account-gender button[aria-pressed="true"] { background: white; color: var(--purple); box-shadow: 0 1px 4px #26143b15; }
+.account-saved { padding: 12px; color: #276742; background: #edf7ed; border-radius: 12px; }

@@ -104,7 +104,7 @@ describe("PlayerInvitationClaim", () => {
 
     expect(container.textContent).toContain("Alex's club profile");
     expect(container.textContent).toContain("Your account photo takes priority");
-    expect(container.textContent).toContain("if you have none, this profile's photo is used");
+    expect(container.textContent).toContain("If you have none, this profile's photo is used");
     expect(container.textContent).toContain("Match history and rating stay with this profile");
     expect(container.textContent).not.toContain("profile-in-another-club");
     expect(container.textContent).not.toContain("Request admin review");

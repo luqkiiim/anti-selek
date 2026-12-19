@@ -142,7 +142,7 @@ function SheetDialog({ title, onClose, children, footer, busy = false, fitVisual
         dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 1 }}
         onDragEnd={(_, info) => { if (info.offset.y > 96 || info.velocity.y > 550) close(); }}>
         <div className="sheet-handle-zone" onPointerDown={e => controls.start(e)}><div className="sheet-handle" /></div>
-        <header><h2>{title}</h2><button disabled={busy} className="icon-button" aria-label="Close" onClick={close}><X size={22} /></button></header>
+        <header><h2>{title}</h2><button disabled={busy} className="icon-button" aria-label="Close" onClick={close}><X size={22} aria-hidden="true" /></button></header>
         {footer != null
           ? <div className="sheet-content sheet-body-scroll"><fieldset disabled={busy} className="sheet-body-fields">{children}</fieldset></div>
           : <fieldset disabled={busy} className="sheet-content">{children}</fieldset>}

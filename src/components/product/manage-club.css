@@ -154,3 +154,12 @@
   outline: 3px solid #aa83ed;
   outline-offset: 2px;
 }
+.removed-players { border-block: 1px solid var(--line); }
+.removed-players > button { width: 100%; }
+.removed-list { display: grid; gap: 12px; padding: 0 0 16px; font-size: 14px; }
+.removed-player {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 14px;
+  overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 16px; background: #fffdfb;
+}
+.removed-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.removed-actions button { flex: auto; }

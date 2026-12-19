@@ -249,3 +249,44 @@
     transition: none;
   }
 }
+
+/* Standalone account pages scroll with the document, including when a keyboard opens. */
+.page:global(.product-root) {
+  position: relative;
+  inset: auto;
+  --purple: #7040cf;
+  --ink: #291440;
+}
+.shell, .form, .fieldLabel { min-width: 0; overflow-wrap: anywhere; }
+.eyebrow { text-transform: uppercase; }
+.brand a { color: inherit; text-decoration: none; }
+.messages:empty { display: none; }
+.description { margin: -8px 0 18px; color: #725e82; font-size: 14px; line-height: 1.5; }
+.help { color: #725e82; font-size: 13px; font-weight: 400; }
+.primaryButton { gap: 8px; text-decoration: none; text-align: center; }
+.secondaryButton {
+  composes: primaryButton;
+  background: #f0e9f3;
+  border: 1px solid #e9deed;
+  color: #472567;
+  box-shadow: none;
+}
+.secondaryButton:hover:not(:disabled), .secondaryButton:active:not(:disabled) { background: #e9ddef; box-shadow: none; }
+.field[aria-invalid="true"] { border-color: #ae3753; }
+.form [role="alert"] { color: #a32946; font-size: 14px; }
+.fieldLabel select {
+  appearance: none;
+  height: 48px;
+  padding: 0 38px 0 13px;
+  background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 7l5 5 5-5' fill='none' stroke='%237040cf' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 18px;
+}
+@media (forced-colors: active) {
+  .fieldLabel select { appearance: auto; background-image: none; padding-right: 0; }
+}
+.invitation {
+  display: grid; gap: 8px; background: #f5effa; padding: 18px; border-radius: 16px;
+  font-size: 14px; color: #513961; overflow-wrap: anywhere;
+}
+.invitation h2 { font-size: 19px; font-weight: 800; color: #291440; }
+.invitation img { border-radius: 50%; width: 72px; height: 72px; object-fit: cover; }
+.invitation + .form { margin-top: 16px; }

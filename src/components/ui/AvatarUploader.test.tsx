@@ -62,6 +62,10 @@ describe("AvatarUploader", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value() { this.open = true; } },
+      close: { configurable: true, value() { this.open = false; } },
+    });
     (
       globalThis as typeof globalThis & {
         IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -98,6 +102,8 @@ describe("AvatarUploader", () => {
       root.unmount();
     });
     container.remove();
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
     document.body.innerHTML = "";
   });
 
@@ -150,9 +156,7 @@ describe("AvatarUploader", () => {
     );
 
     expect(document.body.textContent).toContain("Crop photo");
-    expect(document.body.textContent).toContain(
-      "Frame the avatar."
-    );
+    expect(document.querySelector('dialog[open][aria-label="Crop photo"]')).not.toBeNull();
     expect(
       document.body.querySelector('[data-testid="avatar-circle-guide"]')
     ).not.toBeNull();

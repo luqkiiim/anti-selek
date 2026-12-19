@@ -18,13 +18,6 @@ const AVATAR_SIZE_CLASSES = {
   hero: "h-24 w-24 text-3xl sm:h-28 sm:w-28 sm:text-4xl",
 } as const;
 
-const AVATAR_APPEARANCE_CLASSES = {
-  default:
-    "border border-[rgba(15,118,110,0.18)] bg-[linear-gradient(145deg,#d7f4ed,#eef9f6)] text-[var(--accent-strong)] shadow-[0_4px_14px_rgba(15,118,110,0.12)]",
-  court:
-    "border border-[rgba(15,118,110,0.12)] bg-[linear-gradient(145deg,#ebfbf6,#f7fcfa)] text-[var(--accent-strong)] shadow-none",
-} as const;
-
 export function getAvatarInitials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) {
@@ -51,7 +44,7 @@ export function Avatar({
   name: string;
   avatarUrl?: string | null;
   size?: keyof typeof AVATAR_SIZE_CLASSES;
-  appearance?: keyof typeof AVATAR_APPEARANCE_CLASSES;
+  appearance?: "default" | "court";
   className?: string;
   imageClassName?: string;
   fallbackClassName?: string;
@@ -66,7 +59,7 @@ export function Avatar({
       className={cx(
         "relative inline-flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold",
         AVATAR_SIZE_CLASSES[size],
-        AVATAR_APPEARANCE_CLASSES[appearance],
+        "bg-[#e9dcfb] text-[#512b81]",
         className
       )}
       data-avatar-state={shouldShowImage ? "image" : "fallback"}

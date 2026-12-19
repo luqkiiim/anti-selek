@@ -2,7 +2,9 @@
 
 import type { ChangeEvent } from "react";
 import { useEffect, useRef, useState } from "react";
-import { Camera, Eye, Trash2, Upload, X } from "lucide-react";
+import { Camera, Eye, Trash, UploadSimple } from "@phosphor-icons/react";
+import { ErrorText, Sheet } from "@/components/product/Primitives";
+import "@/components/product/photo.css";
 import { Avatar } from "@/components/ui/Avatar";
 import { AvatarCropModal } from "@/components/ui/AvatarCropModal";
 import {
@@ -42,7 +44,6 @@ export function AvatarUploader({
   onRemove: () => Promise<void>;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cropSourceFile, setCropSourceFile] = useState<File | null>(null);
   const [cropSourceUrl, setCropSourceUrl] = useState<string | null>(null);
@@ -52,38 +53,6 @@ export function AvatarUploader({
   const [menuOpen, setMenuOpen] = useState(false);
   const currentAvatarUrl = previewUrl ?? avatarUrl ?? null;
   const canPreviewAvatar = !!currentAvatarUrl && !!onPreviewAvatar;
-
-  useEffect(() => {
-    if (!menuOpen) {
-      return undefined;
-    }
-
-    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
-      if (
-        event.target instanceof Node &&
-        menuRef.current?.contains(event.target)
-      ) {
-        return;
-      }
-
-      setMenuOpen(false);
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("touchstart", handlePointerDown);
-    window.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("touchstart", handlePointerDown);
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [menuOpen]);
 
   useEffect(() => {
     return () => {
@@ -201,155 +170,57 @@ export function AvatarUploader({
     onPreviewAvatar(currentAvatarUrl);
   };
 
-  const avatarControl = canPreviewAvatar ? (
-    <button
-      type="button"
-      onClick={() => onPreviewAvatar(currentAvatarUrl)}
-      className="rounded-full transition hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-      aria-label={previewAvatarLabel ?? `View profile photo of ${name}`}
-    >
-      <Avatar name={name} avatarUrl={currentAvatarUrl} size={size} />
-    </button>
-  ) : (
-    <Avatar name={name} avatarUrl={currentAvatarUrl} size={size} />
-  );
-
-  if (presentation === "menu" && editable) {
-    return (
-      <div className="space-y-3">
-        <div ref={menuRef} className="relative inline-flex">
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(event) => void handleFileChange(event)}
-          />
-          <button
-            type="button"
-            onClick={() => {
-              if (!uploading && !removing) {
-                setMenuOpen((value) => !value);
-              }
-            }}
-            disabled={uploading || removing}
-            className="relative rounded-full transition hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-            aria-label={`${avatarUrl ? "Change" : "Add"} profile photo for ${name}`}
-            aria-expanded={menuOpen}
-          >
-            <Avatar name={name} avatarUrl={currentAvatarUrl} size={size} />
-            <span className="absolute bottom-1 right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border-[3px] border-white bg-[var(--accent)] text-white shadow-[0_8px_18px_rgba(15,118,110,0.22)]">
-              <Camera aria-hidden="true" size={16} strokeWidth={2.3} />
-            </span>
-          </button>
-          {menuOpen ? (
-            <div className="absolute left-0 top-[calc(100%+0.6rem)] z-30 grid min-w-44 overflow-hidden rounded-xl border border-[var(--line)] bg-white text-sm font-semibold text-gray-900 shadow-[0_18px_44px_rgba(23,32,31,0.18)]">
-              {avatarUrl && canPreviewAvatar ? (
-                <button
-                  type="button"
-                  onClick={handlePreview}
-                  disabled={uploading || removing}
-                  className="inline-flex items-center gap-2 border-b border-[var(--line)] px-3 py-3 text-left transition hover:bg-[var(--accent-faint)] hover:text-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <Eye aria-hidden="true" size={17} strokeWidth={2.1} />
-                  View photo
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={handleChooseFile}
-                disabled={uploading || removing}
-                className="inline-flex items-center gap-2 border-b border-[var(--line)] px-3 py-3 text-left transition hover:bg-[var(--accent-faint)] hover:text-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <Camera aria-hidden="true" size={17} strokeWidth={2.1} />
-                {uploading
-                  ? "Uploading..."
-                  : avatarUrl
-                    ? "Change photo"
-                    : "Add photo"}
-              </button>
-              {avatarUrl ? (
-                <button
-                  type="button"
-                  onClick={() => void handleRemove()}
-                  disabled={uploading || removing}
-                  className="inline-flex items-center gap-2 px-3 py-3 text-left text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <Trash2 aria-hidden="true" size={17} strokeWidth={2.1} />
-                  {removing ? "Removing..." : "Remove"}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-        {helperText ? <p className="text-sm text-gray-600">{helperText}</p> : null}
-        {error ? (
-          <p role="alert" className="text-sm font-semibold text-rose-700">
-            {error}
-          </p>
-        ) : null}
-        <AvatarCropModal
-          file={cropSourceFile}
-          imageUrl={cropSourceUrl}
-          onClose={handleCloseCropModal}
-          onConfirm={(file) => {
-            void handleConfirmCrop(file);
-          }}
-        />
-      </div>
-    );
-  }
+  const busy = uploading || removing;
+  const avatar = <Avatar name={name} avatarUrl={currentAvatarUrl} size={size} />;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-end">
-        {avatarControl}
-        {editable ? (
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-            <input
-              ref={inputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(event) => void handleFileChange(event)}
-            />
-            <button
-              type="button"
-              onClick={handleChooseFile}
-              disabled={uploading || removing}
-              className="app-button-secondary inline-flex items-center gap-2 px-4 py-2"
-            >
-              <Upload aria-hidden="true" size={15} />
-              {uploading ? "Uploading..." : avatarUrl ? "Replace photo" : "Upload photo"}
-            </button>
-            {avatarUrl ? (
-              <button
-                type="button"
-                onClick={() => void handleRemove()}
-                disabled={uploading || removing}
-                className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <X aria-hidden="true" size={15} />
-                {removing ? "Removing..." : "Remove photo"}
+    <div className="photo-uploader">
+      {editable && <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp"
+        onChange={event => void handleFileChange(event)} />}
+      {presentation === "menu" && editable ? (
+        <>
+          <button type="button" className="photo-trigger" aria-haspopup="dialog" aria-expanded={menuOpen}
+            aria-label={`${avatarUrl ? "Change" : "Add"} profile photo for ${name}`}
+            disabled={busy} onClick={() => setMenuOpen(true)}>
+            {avatar}
+            <span className="photo-badge"><Camera size={16} weight="bold" aria-hidden="true" /></span>
+          </button>
+          {menuOpen && <Sheet title="Profile photo" onClose={() => setMenuOpen(false)}>
+            <div className="photo-options">
+              {canPreviewAvatar && <button type="button" onClick={handlePreview}>
+                <Eye size={21} aria-hidden="true" />View photo
+              </button>}
+              <button type="button" onClick={handleChooseFile}>
+                <Camera size={21} aria-hidden="true" />{avatarUrl ? "Change photo" : "Add photo"}
               </button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-      {helperText ? <p className="text-sm text-gray-600">{helperText}</p> : null}
-      {error ? (
-        <p role="alert" className="text-sm font-semibold text-rose-700">
-          {error}
-        </p>
-      ) : null}
-      <AvatarCropModal
-        file={cropSourceFile}
-        imageUrl={cropSourceUrl}
-        onClose={handleCloseCropModal}
-        onConfirm={(file) => {
-          void handleConfirmCrop(file);
-        }}
-      />
+              {avatarUrl && <button type="button" className="danger" onClick={() => void handleRemove()}>
+                <Trash size={21} aria-hidden="true" />Remove photo
+              </button>}
+            </div>
+          </Sheet>}
+        </>
+      ) : (
+        <>
+          {canPreviewAvatar ? (
+            <button type="button" className="photo-trigger" onClick={handlePreview}
+              aria-label={previewAvatarLabel ?? `View profile photo of ${name}`}>
+              {avatar}
+            </button>
+          ) : avatar}
+          {editable && <div className="photo-actions">
+            <button type="button" className="secondary" onClick={handleChooseFile} disabled={busy}>
+              <UploadSimple size={18} aria-hidden="true" />{avatarUrl ? "Replace photo" : "Upload photo"}
+            </button>
+            {avatarUrl && <button type="button" className="secondary danger-outline"
+              onClick={() => void handleRemove()} disabled={busy}>Remove photo</button>}
+          </div>}
+        </>
+      )}
+      {busy && <p role="status">{uploading ? "Uploading…" : "Removing…"}</p>}
+      {helperText && <p className="muted">{helperText}</p>}
+      <ErrorText error={error} />
+      <AvatarCropModal file={cropSourceFile} imageUrl={cropSourceUrl}
+        onClose={handleCloseCropModal} onConfirm={handleConfirmCrop} />
     </div>
   );
 }

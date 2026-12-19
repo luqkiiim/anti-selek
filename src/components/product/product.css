@@ -88,6 +88,10 @@
 .pc-header .club-switcher strong {
   overflow-wrap: anywhere;
 }
+.pc-header > h1 {
+  letter-spacing: normal;
+}
+.pc-header > h1,
 .pc-header strong {
   font-size: 17px;
   font-weight: 900;
@@ -1766,7 +1770,7 @@ button.live-settings-switch {
   .setup-switch, .setup-switch::after { transition: none; }
 }
 
-.product-root details > .disclosure-summary {
+.product-root .disclosure-summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1782,7 +1786,15 @@ button.live-settings-switch {
 .disclosure-summary:focus-visible { outline: 2px solid var(--purple); outline-offset: -2px; border-radius: 10px; }
 .disclosure-chevron { margin-left: auto; flex: none; color: var(--purple); }
 .disclosure-summary > :is(small, span) + .disclosure-chevron { margin-left: 0; }
-details[open] > .disclosure-summary > .disclosure-chevron { transform: rotate(90deg); }
+details[open] > .disclosure-summary > .disclosure-chevron,
+.disclosure-summary[aria-expanded="true"] > .disclosure-chevron { transform: rotate(90deg); }
 @media (prefers-reduced-motion: no-preference) {
   .disclosure-chevron { transition: transform .18s ease; }
 }
+
+.session-join-card {
+  display: grid; gap: 12px; width: min(100%, 48rem); margin-inline: auto; padding: 18px;
+  background: #fffdfb; border: 1px solid var(--line); border-radius: 18px; overflow-wrap: anywhere;
+}
+.session-join-card .field-label, .session-join-card h2 { margin: 0; }
+.session-join-card h2 { font-size: 19px; }

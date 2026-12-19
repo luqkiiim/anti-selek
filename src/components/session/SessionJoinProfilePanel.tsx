@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getErrorMessage, safeJson } from "@/lib/http";
+import { ErrorText } from "@/components/product/Primitives";
 import type { EligibleSessionProfile } from "./sessionTypes";
 
 function profileKey(profile: Pick<EligibleSessionProfile, "playerId" | "profileClubId">) {
@@ -91,13 +92,10 @@ export function SessionJoinProfilePanel({
   }
 
   return (
-    <section className="app-panel space-y-3 p-4 sm:p-5" aria-label="Join session">
-      <div>
-        <h2 className="text-base font-bold text-gray-900">Join this session</h2>
-
-      </div>
+    <section className="session-join-card" aria-label="Join session">
+      <h2>Join this session</h2>
       {eligibleProfiles.length === 1 ? (
-        <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700">
+        <p className="muted">
           Playing as <strong>{eligibleProfiles[0].playerName}</strong> · {eligibleProfiles[0].clubName}
         </p>
       ) : (
@@ -105,7 +103,6 @@ export function SessionJoinProfilePanel({
           Play as
           <select
             aria-label="Play as"
-            className="field mt-1 w-full"
             value={selectedKey}
             onChange={(event) => setSelectedKey(event.target.value)}
             disabled={joining}
@@ -119,10 +116,10 @@ export function SessionJoinProfilePanel({
           </select>
         </label>
       )}
-      {error ? <p role="alert">{error}</p> : null}
+      <ErrorText error={error} />
       <button
         type="button"
-        className="app-button-primary"
+        className="primary full"
         disabled={!chosenProfile || joining}
         onClick={() => void join()}
       >

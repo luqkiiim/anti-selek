@@ -1,9 +1,12 @@
 "use client";
 
+import { AccountPage, AccountLoading } from "@/components/product/AccountPage";
+import styles from "@/components/product/AccountPage.module.css";
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { UserPlus } from "lucide-react";
+import { DisclosureSummary } from "@/components/product/DisclosureSummary";
+import "@/components/product/product.css";
 
 import { FlashMessage } from "@/components/ui/chrome";
 import { GoogleSignInButton } from "@/components/GoogleSignIn";
@@ -150,195 +153,172 @@ function SignupForm() {
   };
 
   return (
-    <main className="app-page flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="grid gap-6">
-          <section className="app-panel order-1 px-6 py-8 sm:px-8 lg:order-2">
-            {isClubInvite && <p className="app-eyebrow">Club invitation</p>}
-            <h1 className="mt-3 text-2xl font-semibold text-gray-900">
-              Create account
-            </h1>
-
-
-            {error && !error.field ? (
-              <div ref={genericErrorRef} tabIndex={-1} className="mt-6 outline-none">
-                <FlashMessage id="signup-error" tone="error">
-                  {error.message}
-                </FlashMessage>
-              </div>
-            ) : null}
-
-            <form
-              onSubmit={handleSubmit}
-              noValidate
-              aria-busy={loading}
-              className="mt-6 space-y-4"
-            >
-              <label className="block space-y-2 text-sm font-medium text-gray-900">
-                <span>Display name</span>
-                <input
-                  ref={nameRef}
-                  type="text"
-                  value={name}
-                  onChange={(event) => {
-                    setName(event.target.value);
-                    clearErrorFor("name");
-                  }}
-                  className="field"
-                  autoComplete="nickname"
-                  disabled={loading}
-                  aria-invalid={error?.field === "name" || undefined}
-                  aria-describedby={error?.field === "name" ? "signup-error" : undefined}
-                  required
-                />
-              </label>
-              {error?.field === "name" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
-
-              <label className="block space-y-2 text-sm font-medium text-gray-900">
-                <span>Email</span>
-                <input
-                  ref={emailRef}
-                  type="email"
-                  value={email}
-                  onChange={(event) => {
-                    setEmail(event.target.value);
-                    clearErrorFor("email");
-                  }}
-                  className="field"
-                  autoComplete="email"
-                  disabled={loading}
-                  aria-invalid={error?.field === "email" || undefined}
-                  aria-describedby={error?.field === "email" ? "signup-error" : undefined}
-                  required
-                />
-              </label>
-              {error?.field === "email" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
-
-              <label className="block space-y-2 text-sm font-medium text-gray-900">
-                <span>Gender</span>
-                <select
-                  ref={genderRef}
-                  value={gender}
-                  onChange={(event) => {
-                    setGender(event.target.value as PlayerGender | "");
-                    clearErrorFor("gender");
-                  }}
-                  className="field"
-                  disabled={loading}
-                  aria-invalid={error?.field === "gender" || undefined}
-                  aria-describedby={`signup-gender-help${
-                    error?.field === "gender" ? " signup-error" : ""
-                  }`}
-                  required
-                >
-                  <option value="">Choose gender</option>
-                  <option value={PlayerGender.MALE}>Male</option>
-                  <option value={PlayerGender.FEMALE}>Female</option>
-                </select>
-                <span id="signup-gender-help" className="block text-xs text-gray-600">
-                  Used for mixed pairs.
-                </span>
-              </label>
-              {error?.field === "gender" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
-
-              <label className="block space-y-2 text-sm font-medium text-gray-900">
-                <span>Password</span>
-                <input
-                  ref={passwordRef}
-                  type="password"
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value);
-                    setError((current) =>
-                      current?.field === "password" ||
-                      current?.field === "confirmPassword"
-                        ? null
-                        : current
-                    );
-                  }}
-                  className="field"
-                  autoComplete="new-password"
-                  disabled={loading}
-                  minLength={8}
-                  aria-invalid={error?.field === "password" || undefined}
-                  aria-describedby={`signup-password-help${
-                    error?.field === "password" ? " signup-error" : ""
-                  }`}
-                  required
-                />
-                <span id="signup-password-help" className="block text-xs text-gray-600">
-                  Use at least 8 characters.
-                </span>
-              </label>
-              {error?.field === "password" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
-
-              <label className="block space-y-2 text-sm font-medium text-gray-900">
-                <span>Confirm password</span>
-                <input
-                  ref={confirmPasswordRef}
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(event) => {
-                    setConfirmPassword(event.target.value);
-                    clearErrorFor("confirmPassword");
-                  }}
-                  className="field"
-                  autoComplete="new-password"
-                  disabled={loading}
-                  minLength={8}
-                  aria-invalid={error?.field === "confirmPassword" || undefined}
-                  aria-describedby={
-                    error?.field === "confirmPassword" ? "signup-error" : undefined
-                  }
-                  required
-                />
-              </label>
-              {error?.field === "confirmPassword" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="app-button-primary w-full"
-              >
-                <UserPlus aria-hidden="true" size={17} />
-                {loading ? "Creating account..." : "Create account"}
-              </button>
-            </form>
-
-            <div className="mt-4 empty:hidden">
-              <GoogleSignInButton callbackUrl={callbackUrl} disabled={loading} />
-            </div>
-
-            <details className="signup-profile-help"><summary>Already in a club?</summary><p>After signing up, join your club and request your existing player profile. Admin approval keeps its ratings and results connected to you.</p></details>
-            <p className="mt-6 text-sm text-gray-600">
-              Already have an account?{" "}
-              <Link
-                href={withCallbackUrl("/signin", callbackUrl)}
-                className="font-semibold text-blue-600 hover:underline"
-              >
-                Sign in
-              </Link>
-            </p>
-          </section>
-
-
+    <AccountPage title="Create account" eyebrow={isClubInvite ? "Club invitation" : "Account access"}>
+      {error && !error.field ? (
+        <div ref={genericErrorRef} tabIndex={-1} className={styles.messages}>
+          <FlashMessage id="signup-error" tone="error">
+            {error.message}
+          </FlashMessage>
         </div>
+      ) : null}
+
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        aria-busy={loading}
+        className={styles.form}
+      >
+        <label className={styles.fieldLabel}>
+          <span>Display name</span>
+          <input
+            ref={nameRef}
+            type="text"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              clearErrorFor("name");
+            }}
+            className={styles.field}
+            autoComplete="nickname"
+            disabled={loading}
+            aria-invalid={error?.field === "name" || undefined}
+            aria-describedby={error?.field === "name" ? "signup-error" : undefined}
+            required
+          />
+        </label>
+        {error?.field === "name" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
+
+        <label className={styles.fieldLabel}>
+          <span>Email</span>
+          <input
+            ref={emailRef}
+            type="email"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              clearErrorFor("email");
+            }}
+            className={styles.field}
+            autoComplete="email"
+            disabled={loading}
+            aria-invalid={error?.field === "email" || undefined}
+            aria-describedby={error?.field === "email" ? "signup-error" : undefined}
+            required
+          />
+        </label>
+        {error?.field === "email" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
+
+        <label className={styles.fieldLabel}>
+          <span>Gender</span>
+          <select
+            ref={genderRef}
+            value={gender}
+            onChange={(event) => {
+              setGender(event.target.value as PlayerGender | "");
+              clearErrorFor("gender");
+            }}
+            className={styles.field}
+            disabled={loading}
+            aria-invalid={error?.field === "gender" || undefined}
+            aria-describedby={`signup-gender-help${
+              error?.field === "gender" ? " signup-error" : ""
+            }`}
+            required
+          >
+            <option value="">Choose gender</option>
+            <option value={PlayerGender.MALE}>Male</option>
+            <option value={PlayerGender.FEMALE}>Female</option>
+          </select>
+          <span id="signup-gender-help" className={styles.help}>
+            Used for mixed pairs.
+          </span>
+        </label>
+        {error?.field === "gender" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
+
+        <label className={styles.fieldLabel}>
+          <span>Password</span>
+          <input
+            ref={passwordRef}
+            type="password"
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setError((current) =>
+                current?.field === "password" ||
+                current?.field === "confirmPassword"
+                  ? null
+                  : current
+              );
+            }}
+            className={styles.field}
+            autoComplete="new-password"
+            disabled={loading}
+            minLength={8}
+            aria-invalid={error?.field === "password" || undefined}
+            aria-describedby={`signup-password-help${
+              error?.field === "password" ? " signup-error" : ""
+            }`}
+            required
+          />
+          <span id="signup-password-help" className={styles.help}>
+            Use at least 8 characters.
+          </span>
+        </label>
+        {error?.field === "password" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
+
+        <label className={styles.fieldLabel}>
+          <span>Confirm password</span>
+          <input
+            ref={confirmPasswordRef}
+            type="password"
+            value={confirmPassword}
+            onChange={(event) => {
+              setConfirmPassword(event.target.value);
+              clearErrorFor("confirmPassword");
+            }}
+            className={styles.field}
+            autoComplete="new-password"
+            disabled={loading}
+            minLength={8}
+            aria-invalid={error?.field === "confirmPassword" || undefined}
+            aria-describedby={
+              error?.field === "confirmPassword" ? "signup-error" : undefined
+            }
+            required
+          />
+        </label>
+        {error?.field === "confirmPassword" && <p id="signup-error" role="alert" className="signup-field-error">{error.message}</p>}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className={styles.primaryButton}
+        >
+          {loading ? "Creating account..." : "Create account"}
+        </button>
+      </form>
+
+      <div className="mt-4 empty:hidden">
+        <GoogleSignInButton callbackUrl={callbackUrl} disabled={loading} />
       </div>
-    </main>
+
+      <details className="signup-profile-help"><DisclosureSummary>Already in a club?</DisclosureSummary><p>After signing up, join your club and request your existing player profile. Admin approval keeps its ratings and results connected to you.</p></details>
+      <p className={styles.footer}>
+        Already have an account?{" "}
+        <Link
+          href={withCallbackUrl("/signin", callbackUrl)}
+          className={styles.link}
+        >
+          Sign in
+        </Link>
+      </p>
+    </AccountPage>
   );
 }
 
 export default function SignupPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="app-page flex items-center justify-center px-6">
-          <div className="app-panel px-8 py-8">
-            <p className="app-eyebrow">Loading signup</p>
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<AccountLoading>Loading signup…</AccountLoading>}>
       <SignupForm />
     </Suspense>
   );

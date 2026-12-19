@@ -77,26 +77,26 @@ export function GoogleConnection({ connected }: { connected: boolean }) {
     }
   }
 
-  if (connected) return <p className="text-sm font-semibold text-gray-900">Google connected</p>;
+  if (connected) return <p className="muted">Google connected</p>;
 
   return (
     <div className="space-y-3">
       {error ? <FlashMessage tone="error">{error}</FlashMessage> : null}
       {showPassword ? (
         <form method="post" onSubmit={handleSubmit} className="space-y-3" aria-busy={loading}>
-          <label className="block space-y-2 text-sm font-medium">
+          <label className="field-label">
             <span>Confirm your Anti Selek password</span>
-            <input className="field" type="password" name="password" autoComplete="current-password" required disabled={loading} />
+            <input type="password" name="password" autoComplete="current-password" required disabled={loading} />
           </label>
-          <button type="submit" className="app-button-primary px-4 py-2" disabled={loading}>
+          <button type="submit" className="primary full" disabled={loading}>
             {loading ? "Opening Google…" : "Continue"}
           </button>
-          <button type="button" className="app-button-secondary ml-2 px-4 py-2" onClick={() => setShowPassword(false)} disabled={loading}>
+          <button type="button" className="text-button full" onClick={() => setShowPassword(false)} disabled={loading}>
             Cancel
           </button>
         </form>
       ) : (
-        <button type="button" className="app-button-secondary px-4 py-2" onClick={() => setShowPassword(true)}>
+        <button type="button" className="secondary full" onClick={() => setShowPassword(true)}>
           Connect Google
         </button>
       )}

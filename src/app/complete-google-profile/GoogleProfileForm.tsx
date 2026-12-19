@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "@/components/product/AccountPage.module.css";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
@@ -50,29 +51,29 @@ export function GoogleProfileForm({ name, email, callbackUrl, linking }: {
   }
 
   return (
-    <form method="post" onSubmit={handleSubmit} className="mt-6 space-y-4" aria-busy={loading}>
-      <p className="break-all text-sm text-gray-600">{email}</p>
+    <form method="post" onSubmit={handleSubmit} className={styles.form} aria-busy={loading}>
+      <p className={styles.description}>{email}</p>
       {error ? <FlashMessage tone="error">{error}</FlashMessage> : null}
       {linking ? (
         <>
-          <p className="text-sm text-gray-600">Confirm your password once to connect Google to your existing account.</p>
-          <label className="block space-y-2 text-sm font-medium">
+          <p className={styles.help}>Confirm your password once to connect Google to your existing account.</p>
+          <label className={styles.fieldLabel}>
             <span>Password</span>
-            <input className="field" type="password" name="password" autoComplete="current-password" required disabled={disabled} />
+            <input className={styles.field} type="password" name="password" autoComplete="current-password" required disabled={disabled} />
           </label>
-          <Link className="text-sm font-semibold text-blue-600 hover:underline" href="/forgot-password">
+          <Link className={styles.link} href="/forgot-password">
             Forgot password?
           </Link>
         </>
       ) : (
         <>
-          <label className="block space-y-2 text-sm font-medium">
+          <label className={styles.fieldLabel}>
             <span>Name</span>
-            <input className="field" name="name" autoComplete="name" defaultValue={name} maxLength={100} required disabled={disabled} />
+            <input className={styles.field} name="name" autoComplete="name" defaultValue={name} maxLength={100} required disabled={disabled} />
           </label>
-          <label className="block space-y-2 text-sm font-medium">
+          <label className={styles.fieldLabel}>
             <span>Gender for Mixed pairing</span>
-            <select className="field" name="gender" defaultValue="" required disabled={disabled}>
+            <select className={styles.field} name="gender" defaultValue="" required disabled={disabled}>
               <option value="" disabled>Choose gender</option>
               <option value="MALE">Male</option>
               <option value="FEMALE">Female</option>
@@ -80,10 +81,10 @@ export function GoogleProfileForm({ name, email, callbackUrl, linking }: {
           </label>
         </>
       )}
-      <button type="submit" className="app-button-primary w-full px-4 py-2" disabled={disabled}>
+      <button type="submit" className={styles.primaryButton} disabled={disabled}>
         {loading ? "Continuing…" : linking ? "Connect and sign in" : "Create account"}
       </button>
-      <Link className="text-sm font-semibold text-blue-600 hover:underline" href={withCallbackUrl("/signin", callbackUrl)}>
+      <Link className={styles.link} href={withCallbackUrl("/signin", callbackUrl)}>
         Back to sign in
       </Link>
     </form>
