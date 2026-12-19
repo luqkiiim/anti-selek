@@ -14,26 +14,47 @@ async function openClub(page: Page) {
 test.describe("Home screen on iPhone", () => {
   test.use({ userAgent: devices["iPhone 13"].userAgent, viewport: devices["iPhone 13"].viewport });
 
-  test("waits for a return visit and keeps instructions available after dismissal", async ({ page, context }) => {
+  test("shows immediately, snoozes until reload and remembers a confirmed addition", async ({ page }) => {
     await signInAsAdmin(page);
     await openClub(page);
-    await expect(page.getByRole("button", { name: title })).toHaveCount(0);
+    const install = page.getByRole("button", { name: title });
+    await expect(install).toBeVisible();
+    await page.getByRole("button", { name: "Dismiss home screen suggestion" }).click();
+    await expect(install).toHaveCount(0);
 
-    const returning = await context.newPage();
-    await openClub(returning);
-    await returning.getByRole("button", { name: "Dismiss home screen suggestion" }).click();
-    await openClub(returning);
-    await expect(returning.getByRole("button", { name: title })).toHaveCount(0);
+    await openClub(page);
+    await install.click();
+    const guide = page.getByRole("dialog", { name: title });
+    await expect(guide).toContainText("Share");
+    await guide.getByRole("button", { name: "I’ve already added it" }).click();
+    await expect(install).toHaveCount(0);
+    await openClub(page);
+    await expect(install).toHaveCount(0);
 
-    await returning.getByRole("button", { name: "Profile", exact: true }).click();
-    await returning.getByRole("button", { name: "Account settings" }).click();
-    await returning.getByRole("dialog", { name: "Your account" }).getByRole("button", { name: title }).click();
-    await expect(returning.getByRole("dialog", { name: title })).toContainText("Share");
+    await page.getByRole("button", { name: "Profile", exact: true }).click();
+    await page.getByRole("button", { name: "Account settings" }).click();
+    await page.getByRole("dialog", { name: "Your account" }).getByRole("button", { name: title }).click();
+    await expect(guide).toContainText("Share");
   });
 });
 
 test.describe("Home screen on Android", () => {
   test.use({ userAgent: devices["Pixel 5"].userAgent, viewport: devices["Pixel 5"].viewport });
+
+  test("detects an existing installation and shows the banner again after removal", async ({ page }) => {
+    await signInAsAdmin(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "getInstalledRelatedApps", {
+        value: async () => sessionStorage.removed ? [] : [{ platform: "webapp", url: "/manifest.webmanifest" }],
+      });
+    });
+    await openClub(page);
+    const install = page.getByRole("button", { name: title });
+    await expect(install).toHaveCount(0);
+    await page.evaluate(() => { sessionStorage.removed = "true"; });
+    await openClub(page);
+    await expect(install).toBeVisible();
+  });
 
   test("uses each native prompt once, falls back to instructions and hides after install", async ({ page, context }) => {
     await signInAsAdmin(page);

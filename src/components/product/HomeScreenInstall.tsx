@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState, useSyncExternalStore } from "react";
 import { ArrowRight, CaretRight, DotsThreeVertical, Export, X } from "@phosphor-icons/react";
 import { Sheet } from "./Primitives";
-import { dismissInstallBanner, installPlatform, requestNativeInstall, subscribeToInstall } from "./installPrompt";
+import { confirmHomeScreenAdded, dismissInstallBanner, installPlatform, requestNativeInstall, subscribeToInstall } from "./installPrompt";
 import "./home-screen-install.css";
 
 const title = "Add to Home Screen";
@@ -46,6 +46,9 @@ export function HomeScreenInstall({ placement }: { placement: "banner" | "settin
           <li>Tap <strong>Install</strong> or <strong>Add</strong> to confirm.</li>
         </>}
       </ol>
+      {banner && <button type="button" className="text-button" onClick={confirmHomeScreenAdded}>
+        I’ve already added it
+      </button>}
     </Sheet>
   </>;
 }

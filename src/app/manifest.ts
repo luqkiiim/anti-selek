@@ -7,6 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Schedule matches, track scores, and maintain player ratings",
     start_url: "/",
     scope: "/",
+    related_applications: [{ platform: "webapp", url: "/manifest.webmanifest" }],
     display: "standalone",
     orientation: "any",
     background_color: "#fffaf3",

@@ -5,7 +5,6 @@ type InstallPrompt = Event & {
 
 const preference = "anti-selek:home-screen";
 let platform: Platform | null = null;
-let returning = false;
 let dismissed = false;
 let prompt: InstallPrompt | null = null;
 
@@ -16,19 +15,43 @@ export function subscribeToInstall(listener: () => void) {
 }
 
 export function installPlatform(placement: "settings" | "banner") {
-  return placement === "banner" && (!returning || dismissed) ? null : platform;
+  return placement === "banner" && dismissed ? null : platform;
 }
 
 export function dismissInstallBanner() {
   dismissed = true;
-  try { localStorage.setItem(preference, "dismissed"); } catch { /* Storage is optional. */ }
   listeners.forEach(listener => listener());
+}
+
+export function confirmHomeScreenAdded() {
+  try { localStorage.setItem(preference, "confirmed"); } catch { /* Storage is optional. */ }
+  dismissInstallBanner();
 }
 
 function installed() {
   platform = null;
   prompt = null;
+  try { localStorage.setItem(preference, "installed"); } catch { /* Storage is optional. */ }
   dismissInstallBanner();
+}
+
+async function checkAndroidInstall() {
+  const browser = navigator as Navigator & {
+    getInstalledRelatedApps?: () => Promise<{ platform: string }[]>;
+  };
+  if (!browser.getInstalledRelatedApps) return;
+  try {
+    // The manifest lists only Anti-Selek itself as a related web app.
+    const apps = await browser.getInstalledRelatedApps();
+    if (!platform) return; // A live installation event takes precedence.
+    if (apps.some(app => app.platform === "webapp")) {
+      installed();
+    } else if (localStorage.getItem(preference) === "installed") {
+      localStorage.removeItem(preference);
+      dismissed = false;
+      listeners.forEach(listener => listener());
+    }
+  } catch { /* Browser detection is optional. Keep the manual guide available. */ }
 }
 
 export function prepareHomeScreenInstall() {
@@ -46,29 +69,22 @@ export function prepareHomeScreenInstall() {
   }
   standalone.addEventListener("change", event => { if (event.matches) installed(); });
   window.addEventListener("appinstalled", installed);
+  try {
+    const saved = localStorage.getItem(preference);
+    dismissed = saved === "confirmed" || saved === "installed";
+  } catch { /* Keep showing the suggestion when storage is unavailable. */ }
+  window.addEventListener("storage", event => {
+    if (event.key === preference && (event.newValue === "confirmed" || event.newValue === "installed")) {
+      dismissInstallBanner();
+    }
+  });
   if (platform === "android") {
     window.addEventListener("beforeinstallprompt", event => {
       event.preventDefault();
       prompt = event as InstallPrompt;
     });
+    void checkAndroidInstall();
   }
-
-  // A reload or a club switch in the first tab is still the first visit.
-  try {
-    const saved = localStorage.getItem(preference);
-    dismissed = saved === "dismissed";
-    if (!saved) {
-      sessionStorage.setItem(preference, "first");
-      localStorage.setItem(preference, "visited");
-    }
-    returning = sessionStorage.getItem(preference) !== "first";
-  } catch { /* Keep the settings action available without prompting. */ }
-  window.addEventListener("storage", event => {
-    if (event.key === preference && event.newValue === "dismissed") {
-      dismissed = true;
-      listeners.forEach(listener => listener());
-    }
-  });
 }
 
 export async function requestNativeInstall() {
