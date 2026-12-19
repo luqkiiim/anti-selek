@@ -236,6 +236,10 @@ export function LivePlayerManagement({
 
   const title = listScreen === "players" ? "Players" : "Add players";
   if (!open) return null;
+  const rosterEmpty = !loadingRoster && !rosterError && visibleRoster.length === 0;
+  const showNamedAdd = listScreen === "roster" && canManage && !addingGuest && rosterEmpty && normalizedSearch.length >= 2 &&
+    !session.players.some(player => player.user.name.trim().toLocaleLowerCase() === normalizedSearch) &&
+    !roster.some(member => member.name.trim().toLocaleLowerCase() === normalizedSearch);
 
   return (
     <Sheet title={title} onClose={onClose} open={open} busy={busy || savingPlayer} fitVisualViewport>
@@ -348,12 +352,10 @@ export function LivePlayerManagement({
             </label>
             {rosterError ? <ErrorText error={rosterError} /> : null}
             {loadingRoster ? <p className="pm-empty" role="status">Loading club members…</p> : null}
-            {!loadingRoster && !rosterError && visibleRoster.length === 0 ? (
+            {rosterEmpty ? (
               <div className="pm-empty">
                 <p>{normalizedSearch ? "No club members match this search." : "Everyone in this roster is already here."}</p>
-                {!addingGuest && canManage && normalizedSearch.length >= 2 &&
-                  !session.players.some((player) => player.user.name.trim().toLocaleLowerCase() === normalizedSearch) &&
-                  !roster.some((member) => member.name.trim().toLocaleLowerCase() === normalizedSearch) ? (
+                {showNamedAdd ? (
                     <button type="button" className="pm-secondary" disabled={busy} onClick={() => openPlayerForm(search.trim())}>
                       <Plus size={18} aria-hidden="true" /> Add “{search.trim()}”
                     </button>
@@ -417,7 +419,7 @@ export function LivePlayerManagement({
                 if (found) { await onChanged(); setAddingGuest(false); setSearch(""); setListScreen("players"); }
                 return found;
               }}
-            /> : <button type="button" className="pm-secondary" disabled={busy || loadingRoster || !!rosterError} onClick={() => openPlayerForm(search.trim())}><Plus size={18} />Add new player</button>)}
+            /> : !showNamedAdd && <button type="button" className="pm-secondary" disabled={busy || loadingRoster || !!rosterError} onClick={() => openPlayerForm(search.trim())}><Plus size={18} />Add new player</button>)}
 
           </>
         ) : null}

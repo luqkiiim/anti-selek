@@ -10,7 +10,7 @@ test("expanded session details keep every input within the setup form", async ({
   await expectCurrentUi(page);
   await expect(page).toHaveURL(`/club/${hostClubId}?tab=setup`);
   await expect(page.getByRole("region", { name: "Session setup", exact: true })).toBeVisible();
-  const details = page.locator(".session-setup details").filter({ has: page.locator("summary", { hasText: /^Session details$/ }) });
+  const details = page.locator(".session-setup details").filter({ has: page.locator("summary", { hasText: /^Session details\b/ }) });
   await details.locator("summary").click();
   await expect(details.getByRole("combobox", { name: "Time zone", exact: true })).toHaveCount(0);
   await page.getByRole("textbox", { name: "Location", exact: true }).fill(selectedLocation.venue);

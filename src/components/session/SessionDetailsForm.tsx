@@ -71,5 +71,8 @@ export function SessionDetailsForm({ value, onChange, courtNumbers = [], collaps
     <label className={styles.field}>Fee<input value={value.fee ?? ""} maxLength={160} onChange={e => field("fee", e.target.value)} placeholder="e.g. RM20 per person" /></label>
     <label className={styles.field}>Notes<textarea rows={3} value={value.notes ?? ""} maxLength={2000} onChange={e => field("notes", e.target.value)} /></label>
   </div>;
-  return collapsible ? <details className={styles.details}><summary>Session details</summary>{fields}</details> : <section className={styles.editor} aria-labelledby={id}><h3 id={id} className={styles.editorTitle}>Session details</h3>{fields}</section>;
+  return collapsible ? <details className={styles.details}>
+    <summary>Session details <small>(optional)</small></summary>
+    {fields}
+  </details> : <section className={styles.editor} aria-labelledby={id}><h3 id={id} className={styles.editorTitle}>Session details</h3>{fields}</section>;
 }
