@@ -51,17 +51,5 @@
   padding-block: 10px;
   list-style: none;
 }
-.session-guide summary::-webkit-details-marker, .pm-preferences > summary::-webkit-details-marker { display: none; }
-.session-guide summary::after, .pm-preferences > summary::after {
-  content: "";
-  margin: 0 6px 3px auto;
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-right: 1.5px solid #826c94;
-  border-bottom: 1.5px solid #826c94;
-  transform: rotate(45deg);
-}
-.session-guide details[open] > summary::after, .pm-preferences[open] > summary::after { transform: rotate(225deg); }
 .sheet-content .session-guide details p { margin: 0 0 8px; color: #604c71; font-size: 14px; line-height: 1.5; }
 .session-guide .text-button { min-height: 44px; padding: 0; font-size: 14px; }

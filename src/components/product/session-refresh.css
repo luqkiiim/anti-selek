@@ -4,7 +4,7 @@
 .session-header-title {
   min-width: 0;
 }
-.session-header-title > strong,
+.session-header-title > strong { white-space: normal; }
 .session-header-title > small {
   overflow: hidden;
   text-overflow: ellipsis;

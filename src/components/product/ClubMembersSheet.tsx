@@ -20,7 +20,7 @@ export function ClubMembersSheet({
   );
 
   return (
-    <Sheet open={open} title="Players" onClose={onClose}>
+    <Sheet open={open} title="Members" onClose={onClose}>
       {onAdd && <button className="primary full" type="button" onClick={onAdd}>Add players</button>}
       {sortedMembers.length ? (
         <ul className="club-members-list">

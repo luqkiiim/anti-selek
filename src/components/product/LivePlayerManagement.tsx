@@ -1,5 +1,6 @@
 "use client";
 
+import { DisclosureSummary } from "./DisclosureSummary";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
@@ -29,6 +30,7 @@ import type { Player, SessionData } from "@/components/session/sessionTypes";
 import { api, useAction } from "./api";
 import { adminApi, AdminSaveOutcomeUnknownError } from "@/lib/adminClient";
 import { normalizeNameLookupKey } from "@/lib/quickAccess";
+import { PlayerSearchEmpty } from "./PlayerSearchEmpty";
 import { NewSessionPlayerForm } from "./NewSessionPlayerForm";
 import { MixedPairingControl } from "./MixedPairingControl";
 import { Avatar, ErrorText, Sheet } from "./Primitives";
@@ -58,6 +60,7 @@ export interface LivePlayerManagementProps {
   manageableClubIds?: string[];
   initialScreen?: ListScreen;
   onPlayerOptions?: (player: Player) => void;
+  playerStatus?: (player: Player) => string;
 }
 
 function messageFor(error: unknown, fallback: string) {
@@ -90,6 +93,7 @@ export function LivePlayerManagement({
   manageableClubIds,
   initialScreen = "players",
   onPlayerOptions,
+  playerStatus,
 }: LivePlayerManagementProps) {
   const [listScreen, setListScreen] = useState<ListScreen>("players");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -131,7 +135,7 @@ export function LivePlayerManagement({
   const visibleRoster = useMemo(
     () => roster.filter((member) =>
       !alreadyInSession.has(member.id) &&
-      `${member.name} ${member.representingClubName}`.toLocaleLowerCase().includes(normalizedSearch),
+      `${member.name} ${member.representingClubName ?? ""}`.toLocaleLowerCase().includes(normalizedSearch),
     ),
     [alreadyInSession, normalizedSearch, roster],
   );
@@ -236,10 +240,10 @@ export function LivePlayerManagement({
 
   const title = listScreen === "players" ? "Players" : "Add players";
   if (!open) return null;
-  const rosterEmpty = !loadingRoster && !rosterError && visibleRoster.length === 0;
-  const showNamedAdd = listScreen === "roster" && canManage && !addingGuest && rosterEmpty && normalizedSearch.length >= 2 &&
-    !session.players.some(player => player.user.name.trim().toLocaleLowerCase() === normalizedSearch) &&
-    !roster.some(member => member.name.trim().toLocaleLowerCase() === normalizedSearch);
+  const sessionMatches = normalizedSearch ? visiblePlayers : [];
+  const exactSessionMatch = sessionMatches.some(player => player.user.name.trim().toLocaleLowerCase() === normalizedSearch);
+  const rosterEmpty = !loadingRoster && !rosterError && !visibleRoster.length && !sessionMatches.length;
+  const showNamedAdd = canManage && !addingGuest && rosterEmpty && normalizedSearch.length >= 2;
 
   return (
     <Sheet title={title} onClose={onClose} open={open} busy={busy || savingPlayer} fitVisualViewport>
@@ -319,19 +323,16 @@ export function LivePlayerManagement({
                 ))}
               </div>
             ) : (
-              <div className="pm-empty">
-                <p>{normalizedSearch ? "No players match this search." : "No players yet"}</p>
-                {canManage && search.trim().length >= 2 ? (
-                  <button type="button" className="pm-secondary" disabled={busy} onClick={() => {
-                    const prefill = search.trim();
-                    void openRoster(prefill).then((members) => {
-                      if (members && !members.some((member) => member.name.trim().toLocaleLowerCase() === prefill.toLocaleLowerCase())) {
-                        openPlayerForm(prefill);
-                      }
-                    });
-                  }}><Plus size={18} aria-hidden="true" />Add “{search.trim()}” </button>
-                ) : null}
-              </div>
+              normalizedSearch ? (
+                <PlayerSearchEmpty name={search.trim()} disabled={busy} onAdd={canManage && normalizedSearch.length >= 2 ? () => {
+                  const prefill = search.trim();
+                  void openRoster(prefill).then(members => {
+                    if (members && !members.some(member => member.name.trim().toLocaleLowerCase() === normalizedSearch)) {
+                      openPlayerForm(prefill);
+                    }
+                  });
+                } : undefined} />
+              ) : <p className="pm-empty">No players yet</p>
             )}
           </>
         ) : null}
@@ -352,16 +353,10 @@ export function LivePlayerManagement({
             </label>
             {rosterError ? <ErrorText error={rosterError} /> : null}
             {loadingRoster ? <p className="pm-empty" role="status">Loading club members…</p> : null}
-            {rosterEmpty ? (
-              <div className="pm-empty">
-                <p>{normalizedSearch ? "No club members match this search." : "Everyone in this roster is already here."}</p>
-                {showNamedAdd ? (
-                    <button type="button" className="pm-secondary" disabled={busy} onClick={() => openPlayerForm(search.trim())}>
-                      <Plus size={18} aria-hidden="true" /> Add “{search.trim()}”
-                    </button>
-                  ) : null}
-              </div>
-            ) : null}
+            {rosterEmpty && (normalizedSearch
+              ? <PlayerSearchEmpty name={search.trim()} disabled={busy} onAdd={showNamedAdd ? () => openPlayerForm(search.trim()) : undefined} />
+              : <p className="pm-empty">Everyone in this roster is already here.</p>
+            )}
             <div className="pm-player-list">
               {visibleRoster.map((member) => {
                 const key = rosterEntryKey(member);
@@ -396,6 +391,17 @@ export function LivePlayerManagement({
                   </article>
                 );
               })}
+              {sessionMatches.map(player => (
+                <article className="pm-player-card" key={player.userId}>
+                  <div className="pm-player-heading">
+                    <Avatar name={player.user.name} url={player.user.avatarUrl} />
+                    <div className="pm-player-copy">
+                      <strong>{player.user.name}</strong>
+                      <small>Already in session{playerStatus && ` · ${playerStatus(player)}`}</small>
+                    </div>
+                  </div>
+                </article>
+              ))}
             </div>
             </div>
             {canManage && (addingGuest ? <NewSessionPlayerForm
@@ -419,7 +425,7 @@ export function LivePlayerManagement({
                 if (found) { await onChanged(); setAddingGuest(false); setSearch(""); setListScreen("players"); }
                 return found;
               }}
-            /> : !showNamedAdd && <button type="button" className="pm-secondary" disabled={busy || loadingRoster || !!rosterError} onClick={() => openPlayerForm(search.trim())}><Plus size={18} />Add new player</button>)}
+            /> : !showNamedAdd && !exactSessionMatch && <button type="button" className="secondary full" disabled={busy || loadingRoster || !!rosterError} onClick={() => openPlayerForm(search.trim())}><Plus size={18} />Add new player</button>)}
 
           </>
         ) : null}
@@ -528,7 +534,7 @@ export function PlayerOptions({
             )}
             {canManage && (isMixicano || session.poolsEnabled || isInterclub) && (
               <details className="pm-preferences" open={!availability}>
-                <summary><GearSix size={19} />Player settings</summary>
+                <DisclosureSummary><GearSix size={19} />Player settings</DisclosureSummary>
                 <div>
                   {isMixicano && selectedPlayer.isGuest ? (
                     <label className="pm-label">

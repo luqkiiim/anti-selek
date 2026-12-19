@@ -1,3 +1,4 @@
+import { DisclosureSummary } from "./DisclosureSummary";
 import type { ReactNode } from "react";
 import type { SessionData } from "@/components/session/sessionTypes";
 import { HintSettings } from "./SessionHints";
@@ -21,7 +22,7 @@ export function SessionGuide({ session, host, managePlayers, participant, lineup
 
   function question(title: string, answer: ReactNode, destination?: Destination) {
     return <details name="session-question">
-      <summary>{title}</summary>
+      <DisclosureSummary>{title}</DisclosureSummary>
       <p>{answer}</p>
       {destination && <button type="button" className="text-button" onClick={() => navigate(destination)}>
         {destination} <span aria-hidden="true">→</span>

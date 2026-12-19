@@ -1,4 +1,5 @@
 "use client";
+import { DisclosureSummary } from "./DisclosureSummary";
 import { useState } from "react";
 import { Sword } from "@phosphor-icons/react";
 import type { ClubPulseRivalry } from "@/lib/clubPulse";
@@ -27,7 +28,7 @@ export function TopRivalries({ rivalries, onOpenProfile }: { rivalries: ClubPuls
       : <div className="rivalry-empty"><Sword size={26} weight="duotone" /><p>Keep facing off. Your club’s closest rivalries will appear here.</p></div>}
     <Sheet open={open} title="Top rivalries" onClose={() => setOpen(false)}>
       <ol className="rivalry-list rivalry-list-joined">{rivalries.map((rivalry, i) => <RivalryCard key={rivalry.players.map(p => p.id).join(":")} onOpenProfile={onOpenProfile} rivalry={rivalry} rank={i + 1} />)}</ol>
-      <details className="chemistry-explanation"><summary>How rivalries work</summary><p>Close records over more games rank higher. Players need at least two games on opposing teams. Each player appears in one rivalry, and guests are excluded. These are head-to-head wins, not individual match scores.</p></details>
+      <details className="chemistry-explanation"><DisclosureSummary>How rivalries work</DisclosureSummary><p>Close records over more games rank higher. Players need at least two games on opposing teams. Each player appears in one rivalry, and guests are excluded. These are head-to-head wins, not individual match scores.</p></details>
     </Sheet>
   </section>;
 }

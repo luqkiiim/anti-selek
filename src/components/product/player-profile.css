@@ -137,7 +137,12 @@
 
 .profile-history-row small { overflow-wrap: anywhere; }
 
-.profile-account-button { display: flex; border: 0; padding: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.profile-edit-badge {
+  position: absolute; bottom: 5px; right: 0; display: grid; place-items: center;
+  width: 27px; height: 27px; border-radius: 50%; border: 2px solid #fffaf3;
+  background: var(--purple); color: white;
+}
+.profile-account-button { position: relative; display: flex; border: 0; padding: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
 
 .history-profile-stats { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 .history-profile-stats dd { margin: 0; text-align: right; }

@@ -181,7 +181,7 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   await form.getByRole("button", { name: "Save to club", exact: true }).click();
   await expect(page.getByText("First Club Player is saved to the club.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "2 Members, view members", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Players", exact: true }).getByRole("button", { name: "Add players", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Members", exact: true }).getByRole("button", { name: "Add players", exact: true })).toBeVisible();
   await capture(page, "club-players", 390);
   expect(browserErrors).toEqual([]);
 });

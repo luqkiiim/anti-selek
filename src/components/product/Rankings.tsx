@@ -1,3 +1,4 @@
+import { DisclosureSummary } from "./DisclosureSummary";
 import type { ClubPageMember } from "@/components/club/clubTypes";
 import { CaretUp, CaretDown } from "@phosphor-icons/react";
 import { Avatar } from "./Primitives";
@@ -29,6 +30,6 @@ export function Rankings({ members, viewerId, clubName, hasCompletedSession, onO
         <strong className="rankings-rating">{player.elo}</strong>
       </button></li>)}</ol></> : <div className="card"><h3>A fresh leaderboard.</h3><p className="muted">Rankings appear once core players have recorded a match.</p></div>}
     {!ranked.some(p => p.id === viewerId) && ranked.length > 0 && <p className="rankings-note">You’re not ranked in this club yet.</p>}
-    <details className="chemistry-explanation"><summary>How rankings work</summary><p>Core players with a recorded match are ranked by club rating. Equal ratings are ordered by name. Arrows show places gained or lost after the latest completed session. Session standings are separate.</p></details>
+    <details className="chemistry-explanation"><DisclosureSummary>How rankings work</DisclosureSummary><p>Core players with a recorded match are ranked by club rating. Equal ratings are ordered by name. Arrows show places gained or lost after the latest completed session. Session standings are separate.</p></details>
   </section>;
 }

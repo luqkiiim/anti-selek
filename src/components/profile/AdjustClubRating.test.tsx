@@ -42,6 +42,11 @@ async function enterAdjustment(value: string, reason = "Correction") {
 describe("rating adjustment panel", () => {
   beforeEach(async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    // jsdom does not provide the native dialog methods used by Sheet.
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value() { this.open = true; } },
+      close: { configurable: true, value() { this.open = false; } },
+    });
     fetchMock.mockReset();
     changed.mockReset();
     vi.stubGlobal("fetch", fetchMock);
@@ -54,6 +59,8 @@ describe("rating adjustment panel", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -174,7 +181,7 @@ describe("rating adjustment panel", () => {
     expect(document.body.textContent).not.toContain("Could not save rating");
   });
 
-  it("portals the rating editor inside the active native dialog", async () => {
+  it("closes the rating sheet without dismissing its parent editor", async () => {
     await act(async () => root.unmount());
     container.remove();
     const dialog = document.createElement("dialog");
@@ -184,9 +191,13 @@ describe("rating adjustment panel", () => {
     root = createRoot(dialog);
     await act(async () => root.render(<AdjustClubRating clubId="club" userId="player" name="Alex" onChanged={changed} />));
 
-    await openWithRating();
-    const modal = dialog.querySelector(".app-modal-backdrop");
-    expect(modal).toBeTruthy();
-    expect(modal?.parentElement).toBe(dialog);
+    fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+    await click("Adjust rating");
+    const sheet = dialog.querySelector('dialog[open][aria-label="Adjust rating"]');
+    const cancel = new Event("cancel", { bubbles: true, cancelable: true });
+    await act(async () => { sheet!.dispatchEvent(cancel); });
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(dialog.open).toBe(true);
   });
 });

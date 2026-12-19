@@ -8,6 +8,7 @@ import { MixedSide } from "@/types/enums";
 import { Avatar, Sheet, ErrorText } from "./Primitives";
 import { api, useAction } from "./api";
 import "./session-setup.css";
+import { PlayerSearchEmpty } from "./PlayerSearchEmpty";
 import { NewSessionPlayerForm } from "./NewSessionPlayerForm";
 import { SessionDetailsForm, sessionDetailsDraft, sessionDetailsFromDraft } from "@/components/session/SessionDetailsForm";
 
@@ -106,10 +107,14 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
   const getPool = (p: ClubPageMember) => pools[p.id] ?? p.preferredPool ?? "B";
   const getGender = (p: ClubPageMember) => p.gender ?? "UNSPECIFIED";
   const competitive = players.filter(p => getPool(p) === "A").length + guests.filter(g => g.pool === "A").length;
-  const visibleMembers = members
-    .filter(p => p.name.toLowerCase().includes(search.trim().toLowerCase()))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-  const showNamedAdd = !addingGuest && visibleMembers.length === 0 && search.trim().length >= 2;
+  const query = search.trim().toLocaleLowerCase();
+  const matchesSearch = (player: { name: string }) => player.name.toLocaleLowerCase().includes(query);
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  const visibleMembers = members.filter(matchesSearch).sort(byName);
+  const visibleGuests = guests.filter(matchesSearch).sort(byName);
+  const noMatches = !visibleMembers.length && !visibleGuests.length;
+  const showNamedAdd = !addingGuest && noMatches && query.length >= 2;
+  const selectedGuestMatch = visibleGuests.some(guest => guest.name.trim().toLocaleLowerCase() === query);
   function openPlayerForm(prefill = "") {
     setNewPlayerName(prefill);
     setAddingGuest(true);
@@ -207,8 +212,10 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
       <div className="setup-roster-sheet"><div hidden={addingGuest}><div ref={rosterHeader} className="setup-roster-header"><div className="setup-roster-tools"><strong>{count} selected</strong></div>
         <div className="setup-search"><MagnifyingGlass size={18} aria-hidden="true" /><input ref={searchInput} aria-label="Find a player" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find a player" />{search && <button type="button" className="setup-search-clear" aria-label="Clear player search" onClick={() => { setSearch(""); searchInput.current?.focus(); }}><X size={18} aria-hidden="true" /></button>}</div>
         </div>
-        <div className="setup-roster-list">{visibleMembers.map(p => <div key={p.id} ref={node => { if (node) playerRows.current.set(p.id, node); else playerRows.current.delete(p.id); }} className="setup-person"><label className="setup-person-select"><input type="checkbox" checked={selected.includes(p.id)} onChange={() => togglePlayer(p.id)} /><Avatar name={p.name} url={p.avatarUrl} /><span><strong>{p.name}</strong><small>{p.status === "CORE" ? "Core" : "Occasional"} · {p.elo}</small></span></label>{selected.includes(p.id) && useGroups && <div className="setup-person-options"><label>Group<select value={getPool(p)} onChange={e => setPools(g => ({ ...g, [p.id]: e.target.value as Pool }))} aria-label={`Group for ${p.name}`}><option value="A">Competitive</option><option value="B">Social</option></select></label></div>}</div>)}{!visibleMembers.length && <div className="setup-no-match"><p className="setup-hint">No players found.</p>{showNamedAdd && <button type="button" className="secondary full" onClick={() => openPlayerForm(search.trim())}>Add “{search.trim()}”</button>}</div>}</div>
-        {guests.length > 0 && <div className="setup-guests"><h3>Guests</h3>{[...guests].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })).map(g => <div className="setup-person" key={g.id}><div className="setup-guest-heading"><Avatar name={g.name} /><span><strong>{g.name}</strong><small>Guest · {g.initialElo}</small></span><button type="button" className="icon-button" aria-label={`Remove guest ${g.name}`} onClick={() => setGuests(list => list.filter(item => item.id !== g.id))}><Trash size={18} /></button></div>{(useMixed || useGroups) && <div className="setup-person-options">{useMixed && <label>Gender<select aria-label={`Gender for ${g.name}`} value={g.gender} onChange={e => setGuests(list => list.map(item => item.id === g.id ? { ...item, gender: e.target.value as Gender, mixedSideOverride: null } : item))}><option value="MALE">Male</option><option value="FEMALE">Female</option></select></label>}{useGroups && <label>Group<select aria-label={`Group for ${g.name}`} value={g.pool} onChange={e => setGuests(list => list.map(item => item.id === g.id ? { ...item, pool: e.target.value as Pool } : item))}><option value="A">Competitive</option><option value="B">Social</option></select></label>}</div>}</div>)}</div>}
+        <div className="setup-roster-list">{visibleMembers.map(p => <div key={p.id} ref={node => { if (node) playerRows.current.set(p.id, node); else playerRows.current.delete(p.id); }} className="setup-person"><label className="setup-person-select"><input type="checkbox" checked={selected.includes(p.id)} onChange={() => togglePlayer(p.id)} /><Avatar name={p.name} url={p.avatarUrl} /><span><strong>{p.name}</strong><small>{p.status === "CORE" ? "Core" : "Occasional"} · {p.elo}</small></span></label>{selected.includes(p.id) && useGroups && <div className="setup-person-options"><label>Group<select value={getPool(p)} onChange={e => setPools(g => ({ ...g, [p.id]: e.target.value as Pool }))} aria-label={`Group for ${p.name}`}><option value="A">Competitive</option><option value="B">Social</option></select></label></div>}</div>)}
+          {noMatches && <PlayerSearchEmpty name={search.trim()} onAdd={showNamedAdd ? () => openPlayerForm(search.trim()) : undefined} />}
+        </div>
+        {visibleGuests.length > 0 && <div className="setup-guests"><h3>Guests</h3>{visibleGuests.map(g => <div className="setup-person" key={g.id}><div className="setup-guest-heading"><Avatar name={g.name} /><span><strong>{g.name}</strong><small>{query ? "Already selected" : "Guest"} · {g.initialElo}</small></span><button type="button" className="icon-button" aria-label={`Remove guest ${g.name}`} onClick={() => setGuests(list => list.filter(item => item.id !== g.id))}><Trash size={18} /></button></div>{(useMixed || useGroups) && <div className="setup-person-options">{useMixed && <label>Gender<select aria-label={`Gender for ${g.name}`} value={g.gender} onChange={e => setGuests(list => list.map(item => item.id === g.id ? { ...item, gender: e.target.value as Gender, mixedSideOverride: null } : item))}><option value="MALE">Male</option><option value="FEMALE">Female</option></select></label>}{useGroups && <label>Group<select aria-label={`Group for ${g.name}`} value={g.pool} onChange={e => setGuests(list => list.map(item => item.id === g.id ? { ...item, pool: e.target.value as Pool } : item))}><option value="A">Competitive</option><option value="B">Social</option></select></label>}</div>}</div>)}</div>}
         {playerNotice && <p role="status">{playerNotice}</p>}</div>
         {addingGuest ? <NewSessionPlayerForm
           clubs={[{ id: clubId, name: "This club", canSave: canSavePlayers }]}
@@ -220,8 +227,8 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
             setAddingGuest(false); setSearch("");
             pendingSearchFocus.current = true;
           }} onCancel={() => setAddingGuest(false)}
-        /> : !showNamedAdd && <button type="button" className="secondary full" onClick={() => openPlayerForm()}><Plus size={18} />Add new player</button>}
-        {!addingGuest && <div className="setup-roster-done"><button type="button" className="primary full" onClick={() => setRosterOpen(false)}>Done · {count} players</button></div>}
+        /> : !showNamedAdd && !selectedGuestMatch && <button type="button" className="secondary full" onClick={() => openPlayerForm()}><Plus size={18} />Add new player</button>}
+        {!addingGuest && <div className="setup-roster-done"><button type="button" className="primary full" onClick={() => setRosterOpen(false)}>Done · {count} {count === 1 ? "player" : "players"}</button></div>}
       </div>
     </Sheet>
 

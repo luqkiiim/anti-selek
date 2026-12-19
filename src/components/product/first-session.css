@@ -10,27 +10,8 @@
 .product-sheet .player-form-options { border-block: 1px solid #e8ddef; padding-top: 0; color: var(--ink); }
 .product-sheet .player-form-options + .player-form-options,
 .product-sheet .manage-player-preferences > .player-form-options { border-top: 0; }
-.product-sheet .player-form-options > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 48px;
-  padding-block: 12px;
-  cursor: pointer;
-  list-style: none;
-  font-size: 14px;
-  font-weight: 700;
-}
-.player-form-options > summary::-webkit-details-marker { display: none; }
-.player-form-options > summary:focus-visible { outline: 2px solid var(--purple); outline-offset: -2px; border-radius: 10px; }
 .player-form-options > summary > small { margin-left: auto; font-weight: 400; color: var(--muted); }
-.player-form-options > summary > svg { flex: none; color: var(--purple); }
-.player-form-options[open] > summary > svg { transform: rotate(90deg); }
 .player-form-options[open] { padding-bottom: 12px; }
-@media (prefers-reduced-motion: no-preference) {
-  .player-form-options > summary > svg { transition: transform .18s ease; }
-}
 .pairing-help { font-size: 13px; line-height: 1.5; margin: 10px 0 0; }
 .session-finish-toolbar { padding: 4px 20px 12px; display: flex; justify-content: flex-end; }
 .session-finish-toolbar button { min-height: 40px; }
@@ -72,3 +53,7 @@
 .session-roster [data-state="break"] { color: #6240a3; font-weight: 800; }
 .session-roster [data-state="skip"] { color: #975918; font-weight: 800; }
 .sheet-content .court-action-row { overflow-wrap: anywhere; }
+.player-search-empty { display: grid; gap: 10px; margin-top: 12px; min-width: 0; }
+.sheet-content .player-search-empty p { margin: 0; color: var(--muted); font-size: 13px; }
+.player-search-empty span { overflow-wrap: anywhere; }
+.player-search-empty svg { flex: none; }

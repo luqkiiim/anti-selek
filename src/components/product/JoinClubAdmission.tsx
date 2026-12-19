@@ -1,5 +1,6 @@
 "use client";
 
+import { DisclosureSummary } from "./DisclosureSummary";
 import { useEffect, useRef, useState } from "react";
 import { CaretLeft } from "@phosphor-icons/react";
 import { parseClubInviteInput } from "@/lib/clubInvite";
@@ -288,7 +289,7 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
             {!!discovery.players.length && <div className="admission-player-list" aria-label="Unclaimed Player profiles in this club">{discovery.players.map(player => <PlayerChoice key={player.id} player={player} selected={selection?.id === player.id} detail={playerMeta(player)} onClick={() => setSelection({ id: player.id, kind: "EXISTING_PLAYER" })} />)}</div>}
             {!discovery.players.length && <p className="admission-empty">No unclaimed Player profiles match this search. If your profile is missing or already claimed, ask the admin to help connect it.</p>}
             {accountReady && (!accountDetailsComplete || profileIncomplete) && <p className="muted">Complete your saved account name and gender before sending this request.</p>}
-            <details className="admission-note"><summary>Add note (optional)</summary><label className="field-label">Note for the admin<textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} /></label></details>
+            <details className="admission-note"><DisclosureSummary>Add note (optional)</DisclosureSummary><label className="field-label">Note for the admin<textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} /></label></details>
           </> : <>
             <button type="button" className="secondary admission-back" onClick={() => { setMode("start"); setError(""); }}><CaretLeft size={18} aria-hidden="true" />Back</button>
             <h3>Request a new Player profile</h3>
@@ -299,7 +300,7 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
             <ErrorText error={duplicateError} />
             {!!duplicates.length && <section className="admission-duplicates"><h4>Could one of these profiles be yours?</h4><p className="muted">These unclaimed profiles match your account name. Connect yours to keep your match history, or continue with a new profile if none represents you.</p>{duplicates.map(player => <PlayerChoice key={player.id} player={player} selected={selection?.id === player.id} detail={playerMeta(player)} onClick={() => { setDiscovery(current => current ? { ...current, players: duplicates } : current); setMode("existing"); setSelection({ id: player.id, kind: "EXISTING_PLAYER" }); }} />)}</section>}
             <p className="muted">Your new Player profile uses your account name and gender. Match history stays separate for this club.</p>
-            <details className="admission-note"><summary>Add note (optional)</summary><label className="field-label">Note for the admin<textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} /></label></details>
+            <details className="admission-note"><DisclosureSummary>Add note (optional)</DisclosureSummary><label className="field-label">Note for the admin<textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} /></label></details>
           </>}
       </>}
       <button type="button" className="text-button admission-change-club" disabled={busy} onClick={() => {

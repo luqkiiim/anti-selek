@@ -172,7 +172,6 @@
   border-top: 1px solid #eee5ef;
 }
 .admission-note summary {
-  display: list-item;
   min-height: 44px;
   padding: 11px 0;
   color: #7040bc;

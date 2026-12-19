@@ -315,6 +315,21 @@ describe("LivePlayerManagement", () => {
     expect(changed).toHaveBeenCalledOnce();
   });
 
+  it("shows players already in the session without offering to recreate them", async () => {
+    mocks.api.mockResolvedValueOnce([]);
+    await render();
+    await act(async () => {
+      [...container.querySelectorAll("button")].find(button => button.textContent?.includes("Add players"))!.click();
+    });
+    const search = container.querySelector<HTMLInputElement>('[aria-label="Search club members"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, " ari PLAYER ");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("Already in session");
+    expect(container.textContent).not.toMatch(/No players found|Add new player|Add “/);
+  });
+
   it("prefills a missing roster search as a guest and submits gender, side, and rating", async () => {
     mocks.api.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce({});
     await render();

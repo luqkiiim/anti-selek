@@ -1,4 +1,5 @@
 "use client";
+import { DisclosureSummary } from "./DisclosureSummary";
 import { useAppReady } from "@/components/app/AppStartup";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1651,7 +1652,7 @@ export default function LiveSession({
                 />}
                 {canManage && <p className="muted">Finish the session to reveal the podium.</p>}
                 <details>
-                  <summary>How standings work</summary>
+                  <DisclosureSummary>How standings work</DisclosureSummary>
                   <p>
                     Standings use this session&apos;s scoring rules. Results update
                     after scores are saved.
@@ -1761,7 +1762,7 @@ export default function LiveSession({
               {s && liveSettingsDraft ? (
                 <div className="live-settings">
                   <details className="live-settings-section">
-                    <summary>Session details</summary>
+                    <DisclosureSummary>Session details</DisclosureSummary>
                     <SessionDetailsSummary session={s} />
                     {s.viewerCanEditDetails && <button type="button" className="secondary full" onClick={() => { setSheet(""); setShareMode("details"); }}>Edit session details</button>}
                   </details>
@@ -1796,10 +1797,10 @@ export default function LiveSession({
                           role="switch"
                           aria-label="Prepare the next game"
                           aria-checked={liveSettingsDraft.autoQueueEnabled}
-                          className={`live-settings-switch${liveSettingsDraft.autoQueueEnabled ? " is-on" : ""}`}
+                          className="live-settings-switch"
                           onClick={() => changeAutoQueue(!liveSettingsDraft.autoQueueEnabled)}
                         >
-                          {liveSettingsDraft.autoQueueEnabled ? "On" : "Off"}
+                          <span className="setup-switch" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -1954,13 +1955,13 @@ export default function LiveSession({
                             role="switch"
                             aria-label="Player groups"
                             aria-checked={liveSettingsDraft.poolsEnabled}
-                            className={`live-settings-switch${liveSettingsDraft.poolsEnabled ? " is-on" : ""}`}
+                            className="live-settings-switch"
                             onClick={() => setLiveSettingsDraft((current) => current ? {
                               ...current,
                               poolsEnabled: !current.poolsEnabled,
                             } : current)}
                           >
-                            {liveSettingsDraft.poolsEnabled ? "On" : "Off"}
+                            <span className="setup-switch" aria-hidden="true" />
                           </button>
                         </div>}
                         {draftGameplay?.poolsEnabled && (
@@ -1998,10 +1999,10 @@ export default function LiveSession({
                   </button>
                   {s.status === "ACTIVE" ? (
                     <details className="live-settings-format">
-                      <summary>
+                      <DisclosureSummary>
                         <strong>Session format</strong>
                         <span>Fixed while live</span>
-                      </summary>
+                      </DisclosureSummary>
                       <div className="live-settings-readonly" aria-label="Current game format">
                         <div className="setting-line">
                           <span>Court count</span>
@@ -2433,6 +2434,7 @@ export default function LiveSession({
       />}
       {s && <LivePlayerManagement
         initialScreen={playerManagement?.screen}
+        playerStatus={playerStatus}
         onPlayerOptions={openOptions}
         code={code}
         session={s}

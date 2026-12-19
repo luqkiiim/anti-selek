@@ -1,5 +1,6 @@
 "use client";
 
+import { DisclosureSummary } from "./DisclosureSummary";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionData } from "@/components/session/sessionTypes";
 import { api, ApiError } from "./api";
@@ -694,7 +695,7 @@ export function ClubCollaboration({
       {session.status === "ACTIVE" &&
         c.capabilities.adminClubIds.length > 0 && (
           <details className="collaboration-reset">
-            <summary>Reset session</summary>
+            <DisclosureSummary>Reset session</DisclosureSummary>
             <p>
               Both clubs must approve removing all results and returning to
               setup.

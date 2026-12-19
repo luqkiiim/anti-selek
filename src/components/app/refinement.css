@@ -19,7 +19,8 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
 }
 .product-root .pc-app .club-activity-totals > * + * { border-left: 1px solid #eee5ef; }
-.product-root .pc-app .club-activity-totals svg { display: none; }
+.product-root .pc-app .club-activity-totals > * > svg { display: none; }
+.product-root .pc-app .club-activity-totals button span { display: inline-flex; align-items: center; gap: 2px; color: var(--purple); }
 .product-root .pc-app .club-activity-totals strong { font-size: 22px; font-weight: 800; }
 .product-root .pc-app .club-activity-totals .club-activity-date { font-size: 13px; font-weight: 600; }
 .product-root .pc-app .club-activity-totals span { font-size: 11px; font-weight: 600; }

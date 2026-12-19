@@ -1,7 +1,7 @@
 "use client";
 
+import { DisclosureSummary } from "./DisclosureSummary";
 import { useRef, useState } from "react";
-import { CaretRight } from "@phosphor-icons/react";
 import type { ClubPageMember } from "@/components/club/clubTypes";
 import { adminApi, AdminSaveOutcomeUnknownError } from "@/lib/adminClient";
 import { normalizeNameLookupKey } from "@/lib/quickAccess";
@@ -121,7 +121,7 @@ export function NewSessionPlayerForm({ clubs, mode, initialName = "", mixed = fa
       <label className="field-label">Gender<select value={gender} onChange={event => { setGender(event.target.value as PlayerGender); setLevel(null); }} required><option value={PlayerGender.UNSPECIFIED}>Choose gender</option><option value={PlayerGender.MALE}>Male</option><option value={PlayerGender.FEMALE}>Female</option></select></label>
       <div>
         <details className="player-form-options">
-          <summary>Additional options<CaretRight size={18} aria-hidden="true" /></summary>
+          <DisclosureSummary>Additional options</DisclosureSummary>
           <label className="field-label">Starting rating<input type="number" inputMode="numeric" min={0} max={5000} step={1} value={rating} onChange={event => setRating(event.target.value)} /></label>
         </details>
         {mixed && <MixedPairingControl gender={gender} value={level} onChange={setLevel} />}

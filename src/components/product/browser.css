@@ -507,3 +507,26 @@
 .upcoming-avatars .avatar, .upcoming-more { width: 36px; height: 36px; font-size: 13px; }
 .upcoming-more { display: grid; place-items: center; background: #f1e9fb; color: #7543c5; border-radius: 50%; font-weight: 800; }
 .product-root .upcoming-open { width: 100%; justify-content: center; min-height: 44px; }
+
+/* Give WebKit selects the same tap area as the text fields while retaining the native picker. */
+.product-root .pc-app select:not([multiple]):not([size]),
+.product-root .product-sheet select:not([multiple]):not([size]) {
+  appearance: none;
+  min-height: 48px;
+  height: 48px;
+  padding-block: 0;
+  padding-right: 36px;
+  border-radius: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 7l5 5 5-5' fill='none' stroke='%237040cf' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 18px;
+  background-position: right 12px center;
+}
+@media (forced-colors: active) {
+  .product-root .pc-app select:not([multiple]):not([size]),
+  .product-root .product-sheet select:not([multiple]):not([size]) {
+    appearance: auto;
+    background-image: none;
+    padding-right: 0;
+  }
+}

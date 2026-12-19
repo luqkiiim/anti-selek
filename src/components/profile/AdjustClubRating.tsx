@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ModalFrame, FlashMessage } from "@/components/ui/chrome";
+import { ErrorText, Sheet } from "@/components/product/Primitives";
+import { DisclosureSummary } from "@/components/product/DisclosureSummary";
+import "@/components/product/rating-adjustment.css";
 import { useAdminAction } from "@/components/club-admin/useAdminAction";
 import { adminApi } from "@/lib/adminClient";
 
@@ -21,8 +23,6 @@ export function AdjustClubRating({ clubId, userId, name, onChanged }: { clubId: 
   const readRevision = useRef(0);
   const activeRead = useRef<AbortController | null>(null);
   const mounted = useRef(false);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const portalContainer = useRef<HTMLElement | null>(null);
   const endpoint = `/api/clubs/${encodeURIComponent(clubId)}/members/${encodeURIComponent(userId)}/rating`;
 
   const loadRating = useCallback(async () => {
@@ -66,8 +66,6 @@ export function AdjustClubRating({ clubId, userId, name, onChanged }: { clubId: 
 
   function show() {
     if (action.uncertain || action.busy) return;
-    const nativeDialog = triggerRef.current?.closest("dialog[open]");
-    portalContainer.current = nativeDialog instanceof HTMLElement ? nativeDialog : document.body;
     setOpen(true);
     setReady(false);
     setReason("");
@@ -106,33 +104,61 @@ export function AdjustClubRating({ clubId, userId, name, onChanged }: { clubId: 
 
   const valid = rating.trim() !== "" && Number.isInteger(Number(rating)) && Number(rating) >= 0 && Number(rating) <= 5000 && Number(rating) !== current && reason.trim().length > 0;
   const saving = action.busy;
-  const closeBlocked = saving;
   const recovery = action.uncertain || action.refreshWarning;
+  const retry = (
+    <button type="button" className="text-button" disabled={action.refreshing} onClick={() => void action.retryRefresh()}>
+      {action.refreshing ? "Refreshing…" : action.uncertain ? "Refresh to check" : "Refresh details"}
+    </button>
+  );
 
-  return <div className="space-y-2">
-    <button ref={triggerRef} type="button" className="app-button-secondary" disabled={saving || action.uncertain} onClick={show}>Adjust rating</button>
-    {success ? <p role="status" className="text-sm text-teal-800">{success}</p> : null}
-    {!open && recovery ? <div role="status" className="space-y-1 text-sm">
-      {action.error ? <p>{action.error}</p> : null}
-      {action.refreshWarning ? <p>{action.refreshWarning}</p> : null}
-      <button type="button" className="text-teal-800 hover:underline" disabled={action.refreshing} onClick={() => void action.retryRefresh()}>{action.refreshing ? "Refreshing…" : action.uncertain ? "Refresh to check" : "Refresh details"}</button>
-    </div> : null}
-    {open ? <ModalFrame title="Adjust rating" subtitle={name} onClose={() => { if (!closeBlocked) close(); }} portalContainer={portalContainer.current} backdropClassName="app-modal-backdrop-above-sheet"
-      footer={<div className="flex justify-end gap-2"><button type="button" className="app-button-secondary" disabled={closeBlocked} onClick={close}>Cancel</button><button type="button" className="app-button-primary" disabled={!ready || loading || saving || action.uncertain || !valid} onClick={save}>{saving ? "Saving…" : "Save adjustment"}</button></div>}>
-      <div className="space-y-4 px-4 py-4 sm:px-5">
-        {action.error || error ? <FlashMessage tone="error">{action.error || error}</FlashMessage> : null}
-        {action.refreshWarning ? <p role="status" className="text-sm">{action.refreshWarning}</p> : null}
-        {action.uncertain ? <div role="status"><button type="button" className="text-teal-800 hover:underline" disabled={action.refreshing} onClick={() => void action.retryRefresh()}>{action.refreshing ? "Refreshing…" : "Refresh to check"}</button></div> : null}
-        {loading ? <p role="status">Loading rating…</p> : ready ? <>
-          <p className="text-sm text-gray-600">Current rating: <strong>{current}</strong></p>
-          <label className="block space-y-2 text-sm font-medium">New rating<input className="field" type="number" min="0" max="5000" step="1" value={rating} disabled={saving || action.uncertain} onChange={e => setRating(e.target.value)} /></label>
-          <label className="block space-y-2 text-sm font-medium">Reason<textarea className="field" maxLength={300} rows={2} value={reason} disabled={saving || action.uncertain} onChange={e => setReason(e.target.value)} /></label>
-          {valid ? <p className="text-sm font-semibold">{current} → {Number(rating)}</p> : null}
-          <details className="border-t border-gray-100 text-sm"><summary className="min-h-11 cursor-pointer py-3 text-gray-500">Adjustment history</summary>
-            {history.length ? <ul className="space-y-3">{history.map(entry => <li key={entry.id} className="space-y-1 border-b border-gray-100 pb-3"><p className="font-medium">{entry.beforeElo} → {entry.afterElo}</p><p>{entry.reason}</p><p className="text-xs text-gray-500">{entry.actorName} · {new Date(entry.createdAt).toLocaleString()}</p><button type="button" className="min-h-11 text-teal-800 hover:underline" disabled={saving || action.uncertain} onClick={() => { setRating(String(entry.beforeElo)); setReason(`Restore previous rating from ${new Date(entry.createdAt).toLocaleDateString()}`); }}>Use previous rating</button></li>)}</ul> : <p className="pb-3 text-gray-500">No manual adjustments yet.</p>}
+  return <div className="rating-adjustment">
+    <button type="button" className="secondary" aria-haspopup="dialog" disabled={saving || action.uncertain} onClick={show}>
+      Adjust rating
+    </button>
+    {success && <p role="status">{success}</p>}
+    {!open && recovery && <div role="status">
+      <ErrorText error={action.error} />
+      {action.refreshWarning && <p>{action.refreshWarning}</p>}
+      {retry}
+    </div>}
+    <Sheet open={open} title="Adjust rating" onClose={close} busy={saving} fitVisualViewport
+      footer={<div className="rating-actions">
+        <button type="button" className="secondary" onClick={close}>Cancel</button>
+        <button type="button" className="primary" disabled={!ready || loading || saving || action.uncertain || !valid} onClick={save}>
+          {saving ? "Saving…" : "Save adjustment"}
+        </button>
+      </div>}>
+      <div className="rating-editor">
+        <div className="rating-player">
+          <strong>{name}</strong>
+          {ready && !loading && <span>Current rating: <strong>{current}</strong></span>}
+        </div>
+        <ErrorText error={action.error || error} />
+        {action.refreshWarning && <p role="status">{action.refreshWarning}</p>}
+        {action.uncertain && retry}
+        {loading ? <p role="status">Loading rating…</p> : ready && <>
+          <label className="field-label">New rating
+            <input type="number" inputMode="numeric" min="0" max="5000" step="1" value={rating}
+              disabled={saving || action.uncertain} onChange={e => setRating(e.target.value)} />
+          </label>
+          <label className="field-label">Reason
+            <textarea maxLength={300} rows={2} value={reason} disabled={saving || action.uncertain} onChange={e => setReason(e.target.value)} />
+          </label>
+          {valid && <strong className="rating-preview">{current} → {Number(rating)}</strong>}
+          <details>
+            <DisclosureSummary>Adjustment history</DisclosureSummary>
+            {history.length ? <ul>{history.map(entry => <li key={entry.id}>
+              <strong>{entry.beforeElo} → {entry.afterElo}</strong>
+              <p>{entry.reason}</p>
+              <small>{entry.actorName} · {new Date(entry.createdAt).toLocaleString()}</small>
+              <button type="button" className="text-button" disabled={saving || action.uncertain} onClick={() => {
+                setRating(String(entry.beforeElo));
+                setReason(`Restore previous rating from ${new Date(entry.createdAt).toLocaleDateString()}`);
+              }}>Use previous rating</button>
+            </li>)}</ul> : <p>No manual adjustments yet.</p>}
           </details>
-        </> : null}
+        </>}
       </div>
-    </ModalFrame> : null}
+    </Sheet>
   </div>;
 }

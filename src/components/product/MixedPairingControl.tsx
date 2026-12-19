@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretRight } from "@phosphor-icons/react";
+import { DisclosureSummary } from "./DisclosureSummary";
 import "./first-session.css";
 import { getMixedSideOverrideOptionForGender } from "@/lib/mixedSide";
 import { MixedSide, PlayerGender } from "@/types/enums";
@@ -14,11 +14,10 @@ export function MixedPairingControl({ gender, value, onChange, disabled = false 
   const option = getMixedSideOverrideOptionForGender(gender);
   if (!option) return null;
   return <details className="player-form-options">
-    <summary>
+    <DisclosureSummary>
       <span>Advanced pairing</span>
       <small>{value === option.value ? option.label : "Standard"}</small>
-      <CaretRight size={18} aria-hidden="true" />
-    </summary>
+    </DisclosureSummary>
     <label className="field-label">Mixed-pairing level
       <select aria-label="Mixed-pairing level" value={value ?? ""} disabled={disabled} onChange={event => onChange(event.target.value as MixedSide || null)}>
         <option value="">Standard</option>

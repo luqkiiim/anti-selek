@@ -1,4 +1,5 @@
 "use client";
+import { DisclosureSummary } from "./DisclosureSummary";
 import { useState } from "react";
 import { UsersThree } from "@phosphor-icons/react";
 import type { ClubPulsePartnership } from "@/lib/clubPulse";
@@ -35,7 +36,7 @@ export function PartnerChemistry({ pairs, onOpenProfile }: { pairs: ClubPulsePar
       <ol className="chemistry-list">
         {pairs.map((pair, i) => <PairRow key={pair.players.map(p => p.id).join(":")} onOpenProfile={onOpenProfile} pair={pair} rank={i + 1} />)}
       </ol>
-      <details className="chemistry-explanation"><summary>How chemistry works</summary><p>Ranked by results and games played together, so a strong record over more games carries more weight. Pairs need at least {PREFERRED_CONNECTION_MIN_MATCHES} games together. Each player appears in one pair; guest partnerships are excluded.</p></details>
+      <details className="chemistry-explanation"><DisclosureSummary>How chemistry works</DisclosureSummary><p>Ranked by results and games played together, so a strong record over more games carries more weight. Pairs need at least {PREFERRED_CONNECTION_MIN_MATCHES} games together. Each player appears in one pair; guest partnerships are excluded.</p></details>
     </Sheet>
   </section>;
 }

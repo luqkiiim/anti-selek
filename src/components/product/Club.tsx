@@ -1,4 +1,5 @@
 "use client";
+import { DisclosureSummary } from "./DisclosureSummary";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRef, useState } from "react";
@@ -329,7 +330,7 @@ export default function Club({
                   <button type="button" onClick={() => go("sessions")} aria-label={`${(data.clubPulse?.metrics.completedTournaments ?? completedSessions.length).toLocaleString()} Sessions, view sessions`}>
                     <CalendarBlank size={19} aria-hidden="true" />
                     <strong>{(data.clubPulse?.metrics.completedTournaments ?? completedSessions.length).toLocaleString()}</strong>
-                    <span>Sessions</span>
+                    <span>Sessions<CaretRight size={12} weight="bold" aria-hidden="true" /></span>
                   </button>
                   <div>
                     <Table size={19} aria-hidden="true" />
@@ -339,7 +340,7 @@ export default function Club({
                   <button type="button" onClick={() => setMembersOpen(true)} aria-label={`${data.clubMembers.length.toLocaleString()} Members, view members`}>
                     <UsersThree size={19} aria-hidden="true" />
                     <strong>{data.clubMembers.length.toLocaleString()}</strong>
-                    <span>Members</span>
+                    <span>Members<CaretRight size={12} weight="bold" aria-hidden="true" /></span>
                   </button>
                   <div>
                     <ClockCounterClockwise size={19} aria-hidden="true" />
@@ -352,7 +353,7 @@ export default function Club({
               {data.clubPulse?.monthlyClimbers && <MonthlyClimbers climbers={data.clubPulse.monthlyClimbers} month={data.clubPulse.monthlyClimbersMonth} onOpenProfile={openMember} />}
               <PartnerChemistry onOpenProfile={openMember} pairs={data.clubPulse?.partnerships ?? []} />
               <TopRivalries onOpenProfile={openMember} rivalries={data.clubPulse?.rivalries ?? []} />
-              {data.club.rules && <details className="club-rules"><summary>Club rules</summary><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{data.club.rules}</p></details>}
+              {data.club.rules && <details className="club-rules"><DisclosureSummary>Club rules</DisclosureSummary><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{data.club.rules}</p></details>}
             </div>
           )}
           {data && page === "sessions" && (

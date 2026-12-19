@@ -56,7 +56,7 @@ it.each([false, true])("lists the full roster without navigating or fetching in 
   const trigger = container.querySelector<HTMLButtonElement>('[aria-label="3 Members, view members"]')!;
   await act(async () => trigger.click());
 
-  const dialog = container.querySelector('[role="dialog"][aria-label="Players"]')!;
+  const dialog = container.querySelector('[role="dialog"][aria-label="Members"]')!;
   expect(dialog).not.toBeNull();
   expect(Array.from(dialog.querySelectorAll("li strong"), node => node.textContent)).toEqual(["anna", "Ben", "Zoe"]);
   expect(dialog.querySelectorAll("li button, li a, input")).toHaveLength(0);
@@ -64,14 +64,14 @@ it.each([false, true])("lists the full roster without navigating or fetching in 
   expect(fetch).toHaveBeenCalledTimes(requests);
 
   await click("Close");
-  expect(container.querySelector('[role="dialog"][aria-label="Players"]')).toBeNull();
+  expect(container.querySelector('[role="dialog"][aria-label="Members"]')).toBeNull();
   expect(container.querySelector('nav button[aria-current="page"]')?.textContent).toBe("Club");
 });
 
 it("opens an empty club's member list", async () => {
   await render(false);
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="0 Members, view members"]')!.click());
-  expect(container.querySelector('[role="dialog"][aria-label="Players"]')?.textContent).toContain("No players yet.");
+  expect(container.querySelector('[role="dialog"][aria-label="Members"]')?.textContent).toContain("No players yet.");
 });
 
 it("prioritizes one live session and keeps the other live and waiting sessions reachable", async () => {
