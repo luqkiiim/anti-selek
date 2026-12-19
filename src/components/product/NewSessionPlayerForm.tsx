@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { CaretRight } from "@phosphor-icons/react";
 import type { ClubPageMember } from "@/components/club/clubTypes";
 import { adminApi, AdminSaveOutcomeUnknownError } from "@/lib/adminClient";
 import { normalizeNameLookupKey } from "@/lib/quickAccess";
@@ -118,7 +119,10 @@ export function NewSessionPlayerForm({ clubs, mode, initialName = "", mixed = fa
       {club && !club.canSave && <p className="muted">Saving to the club requires an admin.</p>}
       <label className="field-label">Name<input autoFocus value={name} maxLength={100} onChange={event => { setName(event.target.value); setExisting([]); }} required /></label>
       <label className="field-label">Gender<select value={gender} onChange={event => { setGender(event.target.value as PlayerGender); setLevel(null); }} required><option value={PlayerGender.UNSPECIFIED}>Choose gender</option><option value={PlayerGender.MALE}>Male</option><option value={PlayerGender.FEMALE}>Female</option></select></label>
-      <details className="pairing-options"><summary>Additional options</summary><label className="field-label">Starting rating<input type="number" inputMode="numeric" min={0} max={5000} step={1} value={rating} onChange={event => setRating(event.target.value)} /></label></details>
+      <details className="new-player-options">
+        <summary>Additional options<CaretRight size={18} aria-hidden="true" /></summary>
+        <label className="field-label">Starting rating<input type="number" inputMode="numeric" min={0} max={5000} step={1} value={rating} onChange={event => setRating(event.target.value)} /></label>
+      </details>
       {mixed && <MixedPairingControl gender={gender} value={level} onChange={setLevel} />}
     </fieldset>
     {saved && <p role="status">{saved.name} is saved to the club. Add them to the session to continue.</p>}

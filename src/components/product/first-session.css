@@ -7,6 +7,27 @@
 .new-player-scope button:disabled { opacity: .5; }
 .new-player-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .new-player-actions > button { flex: 1; white-space: normal; }
+.new-player-form .new-player-options { border-block: 1px solid #e8ddef; padding-top: 0; color: var(--ink); }
+.new-player-form .new-player-options > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding-block: 12px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+.new-player-options > summary::-webkit-details-marker { display: none; }
+.new-player-options > summary:focus-visible { outline: 2px solid var(--purple); outline-offset: -2px; border-radius: 10px; }
+.new-player-options > summary > svg { flex: none; color: var(--purple); }
+.new-player-options[open] > summary > svg { transform: rotate(90deg); }
+.new-player-options[open] { padding-bottom: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .new-player-options > summary > svg { transition: transform .18s ease; }
+}
 .pairing-options { padding: 12px 0; }
 .pairing-options > summary { cursor: pointer; font-weight: 700; }
 .pairing-options .field-label { margin-top: 14px; }
