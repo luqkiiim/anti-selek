@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, type Dispatch, type SetStateAction } from "react";
+import { CaretRight } from "@phosphor-icons/react";
 import type { SessionDetails } from "@/lib/sessionDetails";
 import { emptySessionDetails, localDateTime, parseSessionDetails, SessionDetailsError, utcDateTime } from "@/lib/sessionDetails";
 import styles from "./SessionSharing.module.css";
@@ -71,8 +72,11 @@ export function SessionDetailsForm({ value, onChange, courtNumbers = [], collaps
     <label className={styles.field}>Fee<input value={value.fee ?? ""} maxLength={160} onChange={e => field("fee", e.target.value)} placeholder="e.g. RM20 per person" /></label>
     <label className={styles.field}>Notes<textarea rows={3} value={value.notes ?? ""} maxLength={2000} onChange={e => field("notes", e.target.value)} /></label>
   </div>;
-  return collapsible ? <details className={styles.details}>
-    <summary>Session details <small>(optional)</small></summary>
+  return collapsible ? <details className={`setup-options ${styles.details}`}>
+    <summary>
+      <span><strong>Session details</strong> <small>(optional)</small></span>
+      <CaretRight size={18} aria-hidden="true" />
+    </summary>
     {fields}
   </details> : <section className={styles.editor} aria-labelledby={id}><h3 id={id} className={styles.editorTitle}>Session details</h3>{fields}</section>;
 }
