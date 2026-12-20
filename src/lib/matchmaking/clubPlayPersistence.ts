@@ -58,6 +58,8 @@ type DecisionSource = Parameters<typeof getSessionSettings>[0] & {
     matchmakingMatchesCredit?: number;
     arrivalPriorityAt?: Date | null;
     availableSince?: Date | null;
+    joinedAt?: Date | null;
+    ladderEntryAt?: Date | null;
     skipNextMatchAt?: Date | null;
   })[];
   matches: readonly Commitment[];
@@ -73,7 +75,7 @@ function commitmentKey(match: Commitment) {
 export function getClubPlayDecisionBasis(session: DecisionSource, ratings: ReadonlyMap<string, number>) {
   const roster = session.players.map((seat) => JSON.stringify([
     seat.playerId, getEffectiveMixedSide(seat), seat.isPaused, seat.matchesPlayed, seat.matchmakingMatchesCredit ?? 0,
-    seat.arrivalPriorityAt ?? null, seat.availableSince ?? null, seat.skipNextMatchAt ?? null, ratings.get(seat.playerId),
+    seat.joinedAt ?? null, seat.ladderEntryAt ?? null, seat.arrivalPriorityAt ?? null, seat.availableSince ?? null, seat.skipNextMatchAt ?? null, ratings.get(seat.playerId),
   ])).sort();
   const matches = session.matches.filter((match) => commitmentStatuses.some((status) => status === match.status))
     .map((match) => JSON.stringify(commitmentKey(match))).sort();

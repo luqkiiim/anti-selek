@@ -572,6 +572,85 @@ describe("Club Play assignments", () => {
     expect(rows.every((row) => row.courtGroupType === null && row.status === MatchStatus.IN_PROGRESS)).toBe(true);
   });
 
+  it("counts finishes only while available across a late join and repeated breaks", async () => {
+    const { loadSessionRecordById } = await import("./shared");
+    const { buildMatchmakingState, getRankedCandidates } = await import("./selection");
+    const { sessionId, code, playerIds, courtIds } = await setup(Array(7).fill(0), SessionMode.MIXICANO);
+    const { POST: guest } = await import("../guests/route");
+    const { POST: pause } = await import("../pause-player/route");
+    const { POST: score } = await import("@/app/api/matches/[id]/score/route");
+    const params = { params: Promise.resolve({ code }) };
+    const post = (path: string, body: object) => new Request("http://localhost/api/" + path, {
+      method: "POST", body: JSON.stringify(body),
+    });
+    const finish = async (id: string) => {
+      const response = await score(post("matches/" + id + "/score", {
+        team1Score: 21, team2Score: 18, scoreRevision: 0,
+      }), { params: Promise.resolve({ id }) });
+      expect(response.status, await response.text()).toBe(200);
+    };
+    const seat = (playerId: string) => prisma.sessionPlayer.findUniqueOrThrow({
+      where: { sessionId_playerId: { sessionId, playerId } },
+    });
+
+    async function waitingTurns() {
+      const session = (await loadSessionRecordById(sessionId))!;
+      const { busyPlayerIds } = await buildMatchmakingState(session);
+      const { rankedCandidates } = getRankedCandidates(session, busyPlayerIds);
+      return new Map(rankedCandidates.map((player) => [player.userId, player.restTurns]));
+    }
+
+    const first = await (await postGenerateMatch(code, { courtId: courtIds[0] })).json();
+    await finish(first.id);
+    const playerId = playerIds.find((id) => !getSelectedIds(first).includes(id) && id !== playerIds[6])!;
+    const setPaused = async (isPaused: boolean) => {
+      const response = await pause(post("sessions/" + code + "/pause-player", { playerId, isPaused }), params);
+      expect(response.status, await response.text()).toBe(200);
+    };
+    expect((await waitingTurns()).get(playerId)).toBe(1);
+    await setPaused(true);
+    expect((await waitingTurns()).has(playerId)).toBe(false);
+    await setPaused(false);
+    expect((await waitingTurns()).get(playerId)).toBe(1);
+
+    await setPaused(true);
+    const joined = await guest(post("sessions/" + code + "/guests", {
+      name: "Late guest", initialElo: 1000, gender: PlayerGender.FEMALE,
+    }), params);
+    const late = await joined.json();
+    expect(joined.ok, JSON.stringify(late)).toBe(true);
+    expect(await seat(late.id)).toMatchObject({ matchesPlayed: 0, matchmakingMatchesCredit: 1 });
+
+    expect((await waitingTurns()).get(late.id)).toBe(0);
+    const second = await (await postGenerateMatch(code, { courtId: courtIds[0] })).json();
+    expect(getSelectedIds(second)).not.toContain(playerId);
+    // Starting a game on another court must not count as a completed turn.
+    const stillWaiting = playerIds.find((id) => id !== playerId && !getSelectedIds(second).includes(id))!;
+    const during = await waitingTurns();
+    expect(during.get(stillWaiting)).toBe(getSelectedIds(first).includes(stillWaiting) ? 0 : 1);
+    await finish(second.id);
+    await setPaused(false);
+    const returning = await seat(playerId);
+    expect(returning).toMatchObject({ isPaused: false, matchesPlayed: 0, matchmakingMatchesCredit: 1 });
+    expect(returning.availableSince).toEqual(returning.ladderEntryAt);
+
+    const after = await waitingTurns();
+    expect(after.get(playerId)).toBe(0);
+    expect(after.get(late.id)).toBe(getSelectedIds(second).includes(late.id) ? 0 : 1);
+    expect(after.get(stillWaiting)).toBe(during.get(stillWaiting)! + 1);
+
+    const next = await postGenerateMatch(code, { courtIds: courtIds.slice(0, 2) });
+    const result = await next.json();
+    expect(next.status, JSON.stringify(result)).toBe(200);
+    expect(result.matches.flatMap(getSelectedIds).sort()).toEqual([...playerIds, late.id].sort());
+    const started = await prisma.match.findMany({ where: { sessionId, status: MatchStatus.IN_PROGRESS } });
+    expect(started).toHaveLength(2);
+    for (const match of started) {
+      const expected = getSelectedIds(match).reduce((sum, id) => sum + after.get(id)!, 0);
+      expect(JSON.parse(match.matchmakingReasonJson!).metrics.totalRestTurns).toBe(expected);
+    }
+  });
+
   it("assigns the saved teams even when other players have played fewer games", async () => {
     const { sessionId, code, playerIds } = await setup([1, 1, 1, 1, 0, 0, 0, 0]);
     await prisma.queuedMatch.create({ data: {

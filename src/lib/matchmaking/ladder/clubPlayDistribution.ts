@@ -1,8 +1,7 @@
 import { getEffectiveMixedSide } from "@/lib/mixedSide";
-import { SessionMode } from "@/types/enums";
-import type { SocialHistoryMatch, V3DoublesPartition } from "../v3/types";
+import type { V3DoublesPartition } from "../v3/types";
 import {
-  buildLevelDistributionContext, buildLevelDistributionTargets, parseLevelDistributionSnapshot,
+  buildLevelDistributionTargets, parseLevelDistributionSnapshot,
   type LevelDistributionPlayer, type LevelDistributionSnapshot, type LevelMatchType,
 } from "./levelDistribution";
 
@@ -34,38 +33,4 @@ export function parseClubPlayDistributionSnapshot(
 ): ClubPlayDistributionSnapshot | null {
   const snapshot = parseLevelDistributionSnapshot(value, partition);
   return snapshot?.scope === "session" ? snapshot : null;
-}
-
-export function buildClubPlayDistributionContext(
-  players: readonly LevelDistributionPlayer[], history: readonly SocialHistoryMatch[],
-) {
-  const exposure = new Map<string, number>();
-  for (const match of history) {
-    const snapshot = match.clubPlayMatchType;
-    if (!snapshot) continue;
-    const mixed = Number(snapshot.category === "MIXED");
-    for (const [id, target] of Object.entries(snapshot.mixedTargetByPlayer)) {
-      exposure.set(id, (exposure.get(id) ?? 0) + mixed - target);
-    }
-  }
-
-  const distribution = buildLevelDistributionContext(players, history.map((match) => ({
-    ...match,
-    levelMatchType: match.clubPlayMatchType,
-  })), SessionMode.MIXICANO, false);
-
-  return {
-    ...distribution,
-    snapshot: buildClubPlayDistributionTargets(players),
-    absoluteExposureChange(snapshot?: ClubPlayDistributionSnapshot) {
-      if (!snapshot) return 0;
-      const mixed = Number(snapshot.category === "MIXED");
-      const change = Object.entries(snapshot.mixedTargetByPlayer).reduce((sum, [id, target]) => {
-        const previous = exposure.get(id) ?? 0;
-        const next = previous + mixed - target;
-        return sum + Math.abs(next) - Math.abs(previous);
-      }, 0);
-      return change / 4;
-    },
-  };
 }

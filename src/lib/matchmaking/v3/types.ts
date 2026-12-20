@@ -37,8 +37,7 @@ export interface SocialVarietySnapshot {
 export interface SocialHistoryMatch extends V3CompletedMatch {
   id?: string;
   createdAt?: Date;
-  clubPlayBoosted?: boolean;
-  clubPlayPlayedUp?: readonly string[];
+  clubPlayOrder?: number;
   socialVariety?: SocialVarietySnapshot;
   balancedMatchType?: import("./balancedMatchTypes").BalancedMatchTypeSnapshot;
   levelMatchType?: import("../ladder/levelDistribution").LevelDistributionSnapshot;

@@ -1,19 +1,35 @@
 # Club Play
 
-Club Play is an opt-in format for single-club sessions. It uses club ratings and draws from one pool. Mixed is the default and uses the existing Higher/Lower pairing sides, including overrides. Open allows unrestricted doubles when player-side data is unavailable or the host prefers it.
+Club Play aims to give everyone a fair number of games, mostly with people near their level, with some variety in partners, opponents and difficulty. Every session starts with a new draw. Club ratings still inform skill and team balance. All game counts, waiting turns, partner history and fairness adjustments reset at the start of a session.
 
-## How the matcher chooses a batch
+## Choosing a court
 
-1. Fill the largest legal set of requested courts. Compare batches by effective game counts, arrival priority and overdue-turn protection. The matcher respects pauses, active games, late-arrival credit and queue reservations.
-2. Establish the best team balance within that fairness class. Apply the existing rating-based guardrail to team averages. Where its normal ceiling is infeasible, retain the best attainable worst and total team gaps.
-3. Rank the remaining batches by skill fit, recent courtmates and doubles mix. Skill costs grow with rating gaps, including the widest individual gap. Mixed doubles compare raw Elo within each pairing side and relative ranks across sides. Players who are busy still inform the roster rankings.
-4. Give an occasional play-up opportunity to players who have started two games without one. A stronger courtmate must be in the top fifth of the applicable roster or pairing side and at least 100 Elo higher. For Mixed players without a qualifying stronger peer on their side, a 25-percentile-point advantage across sides can qualify. At most one court in a batch gets this boost, with three intervening starts between boosts and two ordinary starts before a player can take part in another. Ordinary games can also fulfil the opportunity. The same team-balance and eligibility checks apply to every court.
+The selector fills open courts one at a time. Each choice removes those four players from consideration and counts their starts before picking the next court. It uses no forecast of future court availability or session length.
 
-Started matches count toward recent courtmates and play-up opportunities, regardless of who partnered whom. A queued game reserves players until its lineup is started or replaced. When a court opens, the four players shown in Next up start with their displayed partners. This applies to automatic and hand-picked lineups. A host can change the queue explicitly. If a queued player becomes unavailable, the queue can be cleared or repaired.
+1. Consider available players in a single pool. Mixed uses the effective Higher and Lower pairing sides, including overrides. Both teams must have the same side composition. Open allows any two pairs.
+2. Keep splits with a gap of at most 50 points between team averages, using raw ratings. If none qualify, keep the closest legal splits. Host locks and exclusions still apply.
+3. Divide the active roster's total effective starts plus four by the active player count and round up. Normally no selected player can exceed that number after the game starts. If every balanced option exceeds it, use the smallest achievable limit. Players on court count toward the average but cannot be picked twice.
+4. Prefer players who have played less, waited through more completed games or repeatedly fallen behind the session average. Someone with few comfortable options gets extra consideration when one appears. A small draw based on the session ID makes retries stable and varies who goes first.
+5. Weigh all four players' skill gaps and team balance. A large step up costs more than the same step down. Within a pairing side and in Open, use raw differences. Across sides, combine relative rank with distance from each side's strongest player. Tied ratings share a rank.
+6. Discourage exact rematches, repeated partners and repeated courtmates. Repeating the same type of doubles or the same difficulty becomes less attractive. There are no individual game-type quotas or scheduled play-up games. Stored match-type targets are for reporting only.
 
-## Doubles mix and Elo limitations
+## Waiting turns
 
-- Match-type targets are soft. A roster's Higher/Lower shares determine its starting target and how it is projected when some doubles categories cannot form. Availability and fair turns can restrict the mix further. For example, seven players on each side can have exactly six games each in 21 one-court games. Even with identical skills, the strongest available-player game-count fairness rule requires at least nine mixed games, which rules out seven games of each category in that sequence.
-- A side with only two eligible players needs mixed games to get turns. A side with one eligible player cannot form a conventional Mixed lineup. Hosts can choose Open to let that player participate.
-- Current Elo uses opposing team strength and score margin. Separate historical pools provide no match evidence for their relative offset, and guests and new players may have little history behind their ratings. Cross-pool results add evidence over time without changing historical ratings. An offline comparison of opponent-graph connectivity, sample counts and rating error on later cross-pool matches would help assess rating confidence.
-- Stored sessions and matches use the existing string and JSON fields. Club Play uses the existing rating-update rules for Rating sessions, including guest treatment.
+A player earns one turn for each other game completed after they became available. The timestamp establishes the order of events. Minutes and seconds have no weight. Three courts finishing while someone is waiting add three turns. Their own game, a pending score, an active match and a queued lineup add none.
+
+With rest priority enabled, the bonus is `(turns × 4 / 13)²`. The scale is fixed across court counts and was calibrated for 30 matches in two hours across three courts. A player's start count and accumulated shortfall are separate. They update when a game starts.
+
+You can enter scores quickly to test the rotation. Keep the order of finishes, court openings, arrivals and breaks realistic. Submitting three scores one by one can trigger more decisions than opening three courts together. A fresh session gets its own draw, and score changes can affect ratings.
+
+## Changes during play
+
+- A late arrival begins with zero waiting turns at check-in. The app uses the session's existing median-based adjustment so missed games do not create a catch-up streak. This adjustment changes selection priority only. Actual games played stay unchanged.
+- Paused players are unavailable. If another game finishes during a break, the returning player rejoins at the current rotation baseline with zero waiting turns. Earlier games still count for participation and variety. If no game finishes, the player keeps the waiting turns earned before pausing.
+- The selector reconstructs priority from started matches in this session, using the current active roster and each player's latest entry time. Canceled games, pending lineups and queue reservations do not count as starts. Next up retains the displayed teams unless a host changes them or a player becomes unavailable.
+- A player who is alone on one side cannot form a legal Mixed court. Open can include that player. A side with only two players needs mixed games to get turns.
+
+## Expected results
+
+On three courts, 30 doubles games provide 120 places. With 21 players, an even rotation gives 15 players six games and six players five games. Game lengths, availability, host choices and legal team combinations can change that split.
+
+See [the benchmark](club-play-benchmark.md) for simulation conditions and limitations. The selector lives in `src/lib/matchmaking/ladder/clubPlaySelection.ts`, with rating comparisons in `clubPlayCompatibility.ts` and session history in `clubPlayRotation.ts`.

@@ -49,15 +49,11 @@ function toSocialHistoryMatch(row: SocialAssignmentRow): SocialHistoryMatch {
     ? parseClubPlayDistributionSnapshot(reason.clubPlayMatchType, partition) : null;
   const clubPlayReason = reason && typeof reason === "object" && "source" in reason && reason.source === "club-play"
     ? reason : null;
-  const playedUp = clubPlayReason && "clubPlayPlayedUp" in clubPlayReason ? clubPlayReason.clubPlayPlayedUp : null;
-  const ids = [...partition.team1, ...partition.team2];
+  const order = clubPlayReason && "clubPlayOrder" in clubPlayReason ? clubPlayReason.clubPlayOrder : null;
   return {
     ...partition,
     ...(row.createdAt ? { createdAt: row.createdAt } : {}),
-    ...(clubPlayReason && "clubPlayBoosted" in clubPlayReason && clubPlayReason.clubPlayBoosted === true
-      ? { clubPlayBoosted: true } : {}),
-    ...(Array.isArray(playedUp) && playedUp.every((id): id is string => typeof id === "string" && ids.includes(id))
-      ? { clubPlayPlayedUp: playedUp } : {}),
+    ...(typeof order === "number" && Number.isSafeInteger(order) && order >= 0 ? { clubPlayOrder: order } : {}),
     ...(row.id ? { id: row.id } : {}),
     completedAt: row.completedAt,
     ...(snapshot ? { socialVariety: snapshot } : {}),

@@ -548,6 +548,26 @@ describe("pause player route", () => {
     expect(applyPendingPlayerGroupChangesInTransaction).not.toHaveBeenCalled();
   });
 
+  it("keeps earlier completed turns when no match finishes during a Club Play break", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-08T04:10:00Z"));
+    vi.mocked(prisma.session.findUnique).mockResolvedValue({
+      id: "session-1", type: "CLUB_PLAY", status: "ACTIVE", clubId: null,
+    } as never);
+    vi.mocked(prisma.sessionPlayer.findUnique).mockResolvedValue({
+      availableSince: new Date("2026-05-08T04:01:00Z"),
+      pausedAt: new Date("2026-05-08T04:07:00Z"),
+      matchesPlayed: 2, matchmakingMatchesCredit: 1, inactiveSeconds: 0,
+    } as never);
+    const update = vi.fn(async ({ data }) => data);
+    mockTransaction(update);
+    const response = await POST(createRequest("active-player", false), { params: Promise.resolve({ code: "ABC" }) });
+    expect(response.status).toBe(200);
+    expect(update.mock.calls[0][0].data).toMatchObject({
+      availableSince: undefined, ladderEntryAt: undefined, matchmakingMatchesCredit: 1,
+    });
+  });
+
   it("does not reset queue time or credit when no match completed while paused", async () => {
     const now = new Date("2026-05-08T04:10:00.000Z");
     vi.useFakeTimers();

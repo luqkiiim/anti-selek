@@ -1,82 +1,124 @@
-import { getPairKey } from "../v3/rematch";
+import { getExactPartitionKey } from "../v3/rematch";
 import type { SocialHistoryMatch } from "../v3/types";
 import type { buildClubPlayCompatibilityScorer } from "./clubPlayCompatibility";
-import { LEVEL_SKILL_UNIT } from "./levelCompatibility";
-import type { MatchmakerLadderPlayer } from "./types";
+import type { LevelMatchType } from "./levelDistribution";
+import { getEffectiveMatchCount } from "./fairness";
+import type { ActiveMatchmakerLadderPlayer, MatchmakerLadderPlayer } from "./types";
 
-export const CLUB_PLAY_QUALITY_UNIT = 2 * LEVEL_SKILL_UNIT;
-const RECENT_GAME_WEIGHTS = [1 / 2, 1 / 4, 1 / 8, 1 / 16] as const;
+type Experience = { type: LevelMatchType | null; load?: number };
+type Turn = {
+  count: number;
+  behind: number;
+  past: Experience[];
+  partners: Map<string, number>;
+  shared: Map<string, number>;
+};
+
+function hash(value: string) {
+  let result = 2166136261;
+  for (const char of value) result = Math.imul(result ^ char.charCodeAt(0), 16777619);
+  return result >>> 0;
+}
+
+// The opening draw is reproducible across retries. A later arrival gets a
+// separate draw so a new seat or a break cannot reshuffle the original group.
+function openingDraw(players: MatchmakerLadderPlayer[], seed: string | number, firstStart: number) {
+  const positions = new Map<string, number>();
+  const ids: string[] = [];
+  for (const player of players) {
+    if (player.joinedAt && player.joinedAt.getTime() > firstStart) {
+      positions.set(player.userId, hash(seed + "|" + player.userId) / 2 ** 32);
+    } else ids.push(player.userId);
+  }
+  ids.sort();
+  let state = Math.imul(typeof seed === "number" ? seed : hash(seed), 0x9e3779b1) ^ 0x7e340653;
+  for (let k = ids.length - 1; k > 0; k--) {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    const j = Math.floor((state / 2 ** 32) * (k + 1));
+    [ids[k], ids[j]] = [ids[j], ids[k]];
+  }
+  ids.forEach((id, i) => positions.set(id, i / ids.length));
+  return positions;
+}
 
 export function buildClubPlayRotation(
-  players: readonly MatchmakerLadderPlayer[],
-  history: readonly SocialHistoryMatch[],
-  skill: ReturnType<typeof buildClubPlayCompatibilityScorer>,
+  players: MatchmakerLadderPlayer[], roster: MatchmakerLadderPlayer[], history: readonly SocialHistoryMatch[],
+  skill: ReturnType<typeof buildClubPlayCompatibilityScorer>, seed: string | number,
 ) {
-  const byId = new Map(players.map((player, index) => [player.userId, index]));
-  const stronger = players.map((player) => {
-    const comparisons = players.map((other) => {
-      if (player === other || other.isPaused || !skill.qualifiesForPlayUp(player, other)) return 0;
-      return skill.sharesRatingScale(player, other) ? 2 : 1;
-    });
-    // When possible, the opportunity is to face stronger players on the
-    // participant's own rating scale. A rank comparison can stand in when
-    // nobody on that scale is sufficiently stronger.
-    const preferred = comparisons.includes(2) ? 2 : 1;
-    return comparisons.map((strength) => strength === preferred);
-  });
-  const playedUp = (ids: readonly string[]) => ids.filter((id) => {
-    const index = byId.get(id);
-    return index !== undefined && ids.some((other) => stronger[index][byId.get(other) ?? -1]);
-  });
-  const playedUpPreviously = new Set<string>();
-  const starts = new Map<string, number>();
-  const startsSinceBoost = new Map<string, number>();
-  const familiarity = new Map<string, number>();
-  let startsSinceLastBoost = 0;
-  let foundLastBoost = false;
-
-  // A player's clock advances only on their own starts. Equal start times use
-  // match IDs so the same history always produces the same result.
-  const ordered = [...history].sort((a, b) =>
-    ((a.createdAt ?? a.completedAt)?.getTime() ?? 0) - ((b.createdAt ?? b.completedAt)?.getTime() ?? 0) ||
-    (a.id ?? "").localeCompare(b.id ?? ""));
-  for (let matchIndex = ordered.length - 1; matchIndex >= 0; matchIndex--) {
-    const match = ordered[matchIndex];
-    const ids = [...match.team1, ...match.team2];
-    for (const id of match.clubPlayPlayedUp ?? playedUp(ids)) playedUpPreviously.add(id);
-    if (match.clubPlayBoosted) foundLastBoost = true;
-    if (!foundLastBoost) startsSinceLastBoost++;
-    for (const id of ids) {
-      const games = starts.get(id) ?? 0;
-      if (match.clubPlayBoosted && !startsSinceBoost.has(id)) startsSinceBoost.set(id, games);
-      starts.set(id, games + 1);
-      const weight = RECENT_GAME_WEIGHTS[games] ?? 0;
-      if (!weight) continue;
-      for (const other of ids) if (other !== id) {
-        const key = getPairKey(id, other);
-        familiarity.set(key, (familiarity.get(key) ?? 0) + weight);
-      }
+  const starts = [...history].sort((a, b) =>
+    (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0) ||
+    (a.clubPlayOrder ?? 0) - (b.clubPlayOrder ?? 0) || (a.id ?? "").localeCompare(b.id ?? ""));
+  const positions = openingDraw(players, seed, starts[0]?.createdAt?.getTime() ?? Infinity);
+  const byId = new Map(players.map((p) => [p.userId, p]));
+  const turns = new Map<string, Turn>();
+  const seen = new Set<string>();
+  for (const p of roster) {
+    // Only the current session's join/resume offset is applied.
+    turns.set(p.userId, { count: getEffectiveMatchCount(p) - p.matchesPlayed,
+      behind: 0, past: [], partners: new Map(), shared: new Map() });
+  }
+  const turn = (id: string) => turns.get(id)!;
+  const total = (present: MatchmakerLadderPlayer[]) => present.reduce((sum, p) => sum + turn(p.userId).count, 0);
+  function accrue(present: MatchmakerLadderPlayer[]) {
+    if (!present.length) return;
+    const mean = total(present) / present.length;
+    for (const p of present) {
+      const state = turn(p.userId);
+      state.behind += Math.max(0, mean - state.count);
     }
   }
-  const due = new Set(players.filter(({ userId }) => (starts.get(userId) ?? 0) >= 2 && !playedUpPreviously.has(userId))
-    .map(({ userId }) => userId));
-  const boostAvailable = startsSinceLastBoost >= 3 && due.size > 0;
+
+  for (const match of starts) {
+    // A return begins a fresh waiting period. Prior games still count for
+    // variety and participation, but time away never builds up priority.
+    accrue(roster.filter((p) => {
+      const entry = p.ladderEntryAt ?? p.joinedAt;
+      return !entry || (match.createdAt && match.createdAt >= entry);
+    }));
+    const ids = [...match.team1, ...match.team2];
+    const quartet = ids.map((id) => byId.get(id));
+    const fit = quartet.every((p) => p !== undefined) ? skill.score(quartet) : undefined;
+    seen.add(getExactPartitionKey(match));
+    for (const [index, id] of ids.entries()) {
+      const state = turns.get(id);
+      if (!state) continue;
+      state.count++;
+      state.past.push({ type: match.clubPlayMatchType?.category ?? fit?.matchType ?? null, load: fit?.loads[index] });
+      const partner = ids[index ^ 1];
+      state.partners.set(partner, (state.partners.get(partner) ?? 0) + 1);
+      for (const other of ids) if (id !== other) state.shared.set(other, (state.shared.get(other) ?? 0) + 1);
+    }
+  }
+  for (const p of roster) {
+    const state = turn(p.userId);
+    state.count = Math.max(state.count, getEffectiveMatchCount(p));
+  }
+
+  function priority(p: ActiveMatchmakerLadderPlayer, respectRest: boolean) {
+    const state = turn(p.userId);
+    // One turn is another court finishing while this player is available.
+    // At the tested pace, three finishes carry the old 12-minute bonus.
+    const waitBonus = respectRest ? (p.restTurns * 4 / 13) ** 2 : 0;
+    return 6 * state.count - waitBonus + 3 * positions.get(p.userId)! - 1.5 * state.behind;
+  }
+
+  function variety(id: string, partner: string, ids: string[], type: LevelMatchType | null, load: number) {
+    const { past, partners, shared } = turn(id);
+    const same = past.filter((game) => game.type === type).length;
+    const repeats = ids.reduce((sum, other) => sum + (shared.get(other) ?? 0), 0);
+    const similar = past.reduce((sum, game) => game.load == null ? sum :
+      sum + Math.exp(-(((load - game.load) / 130) ** 2)), 0);
+    return 0.65 * (partners.get(partner) ?? 0) + 0.16 * repeats +
+      1.5 * Math.log((same + 1) / (past.length + 1)) + (type === "MIXED" ? 1 : 0) +
+      0.25 * similar / Math.max(1, past.length);
+  }
 
   return {
-    playedUp,
-    cost(ids: readonly string[]) {
-      let repeat = 0;
-      if (familiarity.size) {
-        for (let left = 0; left < ids.length; left++) for (let right = left + 1; right < ids.length; right++) {
-          repeat += familiarity.get(getPairKey(ids[left], ids[right])) ?? 0;
-        }
-      }
-      const mayBoost = boostAvailable && ids.every((id) => (startsSinceBoost.get(id) ?? Infinity) >= 2);
-      const beneficiaries = mayBoost ? playedUp(ids).filter((id) => due.has(id)).length : 0;
-      return {
-        repeat: Math.round(repeat / 12 * CLUB_PLAY_QUALITY_UNIT),
-        boost: Math.min(5, 3 * beneficiaries) * CLUB_PLAY_QUALITY_UNIT,
-      };
+    turn, seen, priority, variety,
+    totalStarts: () => total(roster),
+    reserve(ids: string[]) {
+      accrue(roster);
+      for (const id of ids) turn(id).count++;
     },
   };
 }

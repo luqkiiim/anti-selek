@@ -13,6 +13,8 @@ export interface MatchmakerLadderPlayer extends LadderRecord {
   matchesPlayed: number;
   matchmakingBaseline: number;
   availableSince: Date;
+  joinedAt?: Date;
+  ladderEntryAt?: Date | null;
   restTurns?: number;
   /** Legacy persisted flag retained for compatibility; matchmaking ignores it. */
   needsMoreRest?: boolean;
@@ -139,7 +141,6 @@ export interface LadderSingleCourtSelection<
   levelContext?: LevelSelectionContext;
   levelDiagnostics?: LevelSelectionDiagnostics;
   clubPlayContext?: ClubPlaySelectionContext;
-  clubPlayRank?: readonly number[];
   clubPlayDiagnostics?: ClubPlaySelectionDiagnostics;
 }
 

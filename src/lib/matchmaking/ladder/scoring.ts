@@ -234,3 +234,22 @@ export function isGroupingBetter(
 ) {
   return compareLadderGroupingSummaries(left, right) < 0;
 }
+
+export function summarizeSkillBatch<T extends ActiveMatchmakerLadderPlayer>(
+  selections: LadderSingleCourtSelection<T>[]
+): LadderBatchSelection<T> {
+  return {
+    selections,
+    restSummary: buildRestSummary(selections.flatMap((selection) => selection.players)),
+    maxLadderGap: Math.max(0, ...selections.map((selection) => selection.groupingSummary.maxLadderGap)),
+    totalLadderGap: selections.reduce((sum, selection) => sum + selection.groupingSummary.totalLadderGap, 0),
+    totalPointDiffGap: 0,
+    maxBalanceGap: Math.max(0, ...selections.map((selection) => selection.balanceGap)),
+    totalBalanceGap: selections.reduce((sum, selection) => sum + selection.balanceGap, 0),
+    maxPointDiffBalanceGap: Math.max(0, ...selections.map((selection) => selection.pointDiffGap)),
+    totalPointDiffBalanceGap: selections.reduce((sum, selection) => sum + selection.pointDiffGap, 0),
+    maxStrengthGap: Math.max(0, ...selections.map((selection) => selection.strengthGap)),
+    totalStrengthGap: selections.reduce((sum, selection) => sum + selection.strengthGap, 0),
+    totalRandomScore: selections.reduce((sum, selection) => sum + selection.randomScore, 0),
+  };
+}

@@ -707,6 +707,8 @@ function buildLadderPlayers(
       matchmakingBaseline:
         player.matchesPlayed + Math.max(0, player.matchmakingMatchesCredit ?? 0),
       availableSince: player.availableSince,
+      joinedAt: player.joinedAt,
+      ladderEntryAt: player.ladderEntryAt,
       restTurns: restTurnsByUserId.get(player.userId) ?? 0,
       arrivalPriorityAt: player.arrivalPriorityAt ?? null,
       strength: useRaceRecordAsStrength
@@ -1172,7 +1174,7 @@ function getLevelSearchLimitError() {
 }
 
 function selectClubPlayBatch({
-  rankedCandidates, playersById, sessionData, requestedMatchCount, lockedPlayerIds, randomFn,
+  rankedCandidates, playersById, sessionData, requestedMatchCount, lockedPlayerIds,
   excludedQuartetKey, excludedPartitionKey, searchBudget = createMatchmakingSearchBudget(),
   selectionContext, requiredPartitionKey,
 }: Pick<Parameters<typeof selectLevelBatch>[0], "rankedCandidates" | "playersById" | "sessionData" |
@@ -1189,7 +1191,7 @@ function selectClubPlayBatch({
   for (let courtCount = Math.min(requestedMatchCount, Math.floor(rankedCandidates.length / 4)); courtCount > 0; courtCount--) {
     checkMatchmakingSearchBudget(searchBudget);
     const result = findBestClubPlayBatchSelection(players, {
-      courtCount, sessionMode, history, respectPlayerRest: sessionData.respectPlayerRest, randomFn,
+      courtCount, sessionMode, history, respectPlayerRest: sessionData.respectPlayerRest, sessionSeed: sessionData.id,
       lockedPlayerIds, searchBudget, selectionContext, requiredPartitionKey, excludedPartitionKey,
       excludedQuartetKeys: excludedQuartetKey ? new Set([excludedQuartetKey]) : undefined,
     });

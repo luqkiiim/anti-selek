@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { MixedSide, PlayerGender, SessionMode } from "@/types/enums";
+import { buildRestTurnsByUserId } from "../restTurns";
+import type { SocialHistoryMatch } from "../v3/types";
 import { getExactPartitionKey } from "../v3/rematch";
 import { buildClubPlayCompatibilityScorer } from "./clubPlayCompatibility";
 import { buildClubPlayDistributionTargets, parseClubPlayDistributionSnapshot } from "./clubPlayDistribution";
+import { buildClubPlayRotation } from "./clubPlayRotation";
 import { findBestClubPlayBatchSelection } from "./clubPlaySelection";
 import type { LadderDoublesPartition, MatchmakerLadderPlayer } from "./types";
 
@@ -19,6 +22,23 @@ function roster(ratings: number[]) {
 }
 
 describe("Club Play selection", () => {
+  it("prefers someone who sat through completed games even if the scores were entered rapidly", () => {
+    const players = roster(Array(8).fill(1000));
+    const choose = (respectPlayerRest = true) => findBestClubPlayBatchSelection(players, {
+      courtCount: 1, sessionSeed: "rapid", respectPlayerRest,
+    }).selection!.selections[0].ids;
+    const opening = choose();
+    const waiting = players.filter((p) => !opening.includes(p.userId));
+    for (const p of waiting) {
+      p.availableSince = new Date(1_000);
+      p.restTurns = 6;
+    }
+    expect(choose()).toEqual(waiting.map((p) => p.userId));
+    expect(choose(false)).toEqual(opening);
+    for (const p of players) p.availableSince = new Date(60_000);
+    expect(choose()).toEqual(waiting.map((p) => p.userId));
+  });
+
   it("fills three courts with local quartets when the entire fair cohort must play", () => {
     const players = roster([500, 510, 520, 530, 850, 860, 870, 880, 1270, 1280, 1290, 1300])
       .map((entrant, index) => ({ ...entrant, pool: index % 2 ? "A" : "B" }));
@@ -34,8 +54,7 @@ describe("Club Play selection", () => {
     const players = roster([950, 960, 970, 980, 1000, 1010, 1020, 1030]);
     const options = { courtCount: 2, sessionMode: SessionMode.MEXICANO };
     const opening = findBestClubPlayBatchSelection(players, options).selection!;
-    const firstGroups = opening.selections.map(({ ids }) => [...ids].sort().join());
-    expect(firstGroups.sort()).toEqual(["p0,p1,p2,p3", "p4,p5,p6,p7"]);
+    expect(opening.maxBalanceGap).toBeLessThanOrEqual(50);
 
     const history = [
       { team1: ["p0", "p3"], team2: ["p1", "p2"] },
@@ -43,6 +62,7 @@ describe("Club Play selection", () => {
       { team1: ["p0", "p2"], team2: ["p1", "p3"] },
       { team1: ["p4", "p6"], team2: ["p5", "p7"] },
     ] satisfies LadderDoublesPartition[];
+    const firstGroups = history.map(({ team1, team2 }) => [...team1, ...team2].sort().join());
     const rotated = findBestClubPlayBatchSelection(players, { ...options, history }).selection!;
     expect(rotated.selections.every(({ ids }) => !firstGroups.includes([...ids].sort().join()))).toBe(true);
     expect(rotated.maxBalanceGap).toBeLessThanOrEqual(30);
@@ -55,45 +75,38 @@ describe("Club Play selection", () => {
     });
   });
 
-  it("preserves hard fairness and busy eligibility even when a tighter court exists", () => {
+  it("keeps busy players off court and relaxes balance only if necessary", () => {
     const players = roster([500, 510, 520, 530, 540, 550, 1250, 1260]);
-    for (const player of players.slice(0, 6)) player.matchesPlayed = 1;
+    for (const p of players.slice(0, 6)) p.matchesPlayed = 1;
     players[7].isBusy = true;
-    const selection = findBestClubPlayBatchSelection(players, { courtCount: 1 }).selection?.selections[0];
-    expect(selection?.ids).toContain("p6");
-    expect(selection?.ids).not.toContain("p7");
-    expect(selection?.clubPlayDiagnostics?.ceilingFeasible).toBe(false);
-    expect(selection?.clubPlayDiagnostics?.balanceGap).toBe(selection?.clubPlayDiagnostics?.bestBalanceGap);
+    const normal = findBestClubPlayBatchSelection(players, { courtCount: 1 }).selection!.selections[0];
+    expect(normal.ids).not.toContain("p7");
+    expect(normal.balanceGap).toBeLessThanOrEqual(50);
+    const forced = findBestClubPlayBatchSelection(players, { courtCount: 1, lockedPlayerIds: new Set(["p6"]) })
+      .selection!.selections[0];
+    expect(forced.ids).toContain("p6");
+    expect(forced.ids).not.toContain("p7");
+    expect(forced.clubPlayDiagnostics?.ceilingFeasible).toBe(false);
+    expect(forced.balanceGap).toBe(forced.clubPlayDiagnostics?.bestBalanceGap);
   });
 
-  it("gives two players a balanced play-up game above 400 Elo after two ordinary starts", () => {
-    const players = roster([858, 897, 930, 969, 1237, 1301, 1000, 1100]);
-    players[6].isBusy = true;
-    players[7].isBusy = true;
-    const lowerCourt: LadderDoublesPartition = { team1: ["p0", "p3"], team2: ["p1", "p2"] };
-    const higherCourt: LadderDoublesPartition = { team1: ["p4", "p7"], team2: ["p5", "p6"] };
-    const history = [lowerCourt, higherCourt, lowerCourt, higherCourt];
-    const options = { courtCount: 1, lockedPlayerIds: new Set(["p0", "p1"]) };
-    const opening = findBestClubPlayBatchSelection(players, options).selection?.selections[0];
-    expect(opening?.clubPlayDiagnostics).toMatchObject({ levelSpread: 111, clubPlayBoosted: false });
-
-    const next = findBestClubPlayBatchSelection(players, { ...options, history }).selection?.selections[0];
-    expect(next?.clubPlayDiagnostics).toMatchObject({
-      levelSpread: 443, balanceGap: 12.5, clubPlayBoosted: true, clubPlayPlayedUp: ["p0", "p1"],
-    });
-
-    const coolingOff = findBestClubPlayBatchSelection(players, {
-      ...options, history: [...history, { ...higherCourt, clubPlayBoosted: true }],
-    }).selection?.selections[0];
-    expect(coolingOff?.clubPlayDiagnostics).toMatchObject({ levelSpread: 111, clubPlayBoosted: false });
-
-    const strongerPlayersStillCooling = findBestClubPlayBatchSelection(players, {
-      ...options, history: [...history, { ...higherCourt, clubPlayBoosted: true }, lowerCourt, lowerCourt, lowerCourt],
-    }).selection?.selections[0];
-    expect(strongerPlayersStillCooling?.clubPlayDiagnostics).toMatchObject({ levelSpread: 111, clubPlayBoosted: false });
+  it("protects the next turn even when an extra start would produce a closer game", () => {
+    const players = roster([900, 950, 990, 1000, 1010, 1020, 1040, 1070]);
+    for (const p of players.slice(2, 6)) p.matchesPlayed = 1;
+    const result = findBestClubPlayBatchSelection(players, { courtCount: 1 }).selection!.selections[0];
+    expect(result.ids).toEqual(["p0", "p1", "p6", "p7"]);
+    expect(result.clubPlayContext?.maxStarts).toBe(1);
   });
 
-  it("keeps a close option ahead of an extreme court even with two play-up opportunities", () => {
+  it("uses the smallest attainable start limit when only busy players are behind", () => {
+    const players = roster(Array(8).fill(1000));
+    for (const p of players.slice(4)) p.isBusy = true;
+    for (const p of players.slice(0, 4)) p.matchesPlayed = 2;
+    const selected = findBestClubPlayBatchSelection(players, { courtCount: 1 }).selection!.selections[0];
+    expect(selected.clubPlayContext?.maxStarts).toBe(3);
+  });
+
+  it("does not force a large jump after two ordinary starts", () => {
     const players = roster([500, 520, 540, 560, 1190, 1210, 850, 950]);
     players[6].isBusy = true;
     players[7].isBusy = true;
@@ -103,7 +116,8 @@ describe("Club Play selection", () => {
       courtCount: 1, lockedPlayerIds: new Set(["p0", "p1"]),
       history: [close, higher, close, higher],
     }).selection?.selections[0];
-    expect(result?.clubPlayDiagnostics).toMatchObject({ levelSpread: 60, balanceGap: 0, clubPlayBoosted: false });
+    expect(result?.clubPlayDiagnostics?.levelSpread).toBe(60);
+    expect(result?.balanceGap).toBeLessThanOrEqual(50);
   });
 
   it("finds a close same-side court when most ratings are tied", () => {
@@ -120,7 +134,7 @@ describe("Club Play selection", () => {
   });
 
   it("keeps separated tied cohorts together even when doubles mix favors a wider court", () => {
-    const ratings = [500, 500, 900, 900, 1300, 1300];
+    const ratings = [500, 500, 1100, 1100, 1700, 1700];
     const players = [...roster(ratings), ...ratings.map((rating, index) =>
       player(`f${index}`, rating, { gender: PlayerGender.FEMALE }))];
     const result = findBestClubPlayBatchSelection(players, { courtCount: 2 });
@@ -140,7 +154,7 @@ describe("Club Play selection", () => {
     const selection = findBestClubPlayBatchSelection(players, {
       courtCount: 1, lockedPlayerIds: new Set(topFour.map(({ userId }) => userId)),
     }).selection?.selections[0];
-    expect(selection?.clubPlayDiagnostics).toMatchObject({ matchType: "MIXED", relativeGap: 0, balanceGap: 0 });
+    expect(selection?.clubPlayDiagnostics).toMatchObject({ matchType: "MIXED", balanceGap: 0 });
     expect(selection && getExactPartitionKey(selection.partition)).toBe("l1|u2||l2|u1");
   });
 
@@ -197,7 +211,7 @@ describe("Club Play selection", () => {
     expect(constrained?.mixedTargetByPlayer.l0).toBe(1);
   });
 
-  it("keeps a queued lineup only within the current decision's fairness and balance envelope", () => {
+  it("keeps a requested alternative only within the current decision's fairness and balance envelope", () => {
     const players = roster([1000, 1000, 1000, 1000, 1000]);
     players[4].matchesPlayed = 1;
     const initial = findBestClubPlayBatchSelection(players, { courtCount: 1 }).selection?.selections[0];
@@ -213,14 +227,87 @@ describe("Club Play selection", () => {
     expect(stale.selection).toBeNull();
   });
 
-  it("uses a certified balance fallback only when the search interrupts after certification", () => {
-    const players = roster([1000, 1000, 1000, 1000]);
-    const early = findBestClubPlayBatchSelection(players, { courtCount: 1, searchLimits: { maxBranches: 0 } });
-    expect(early.selection).toBeNull();
-    expect(early.debug).toMatchObject({ searchLimitReached: true, baselineCertified: false });
-    const late = findBestClubPlayBatchSelection(players, { courtCount: 1, searchLimits: { maxBranches: 2 } });
-    expect(late.selection?.selections[0].clubPlayDiagnostics).toMatchObject({
-      searchLimitReached: true, baselineCertified: true, fallback: "balance-baseline",
-    });
+  it("never returns a partial batch when interrupted between courts", () => {
+    const players = roster(Array(8).fill(1000));
+    for (const maxBranches of [0, 70]) {
+      const result = findBestClubPlayBatchSelection(players, { courtCount: 2, searchLimits: { maxBranches } });
+      expect(result.selection).toBeNull();
+      expect(result.debug).toMatchObject({ searchLimitReached: true, baselineCertified: false });
+    }
+  });
+
+  it("keeps the draw independent of past sessions and input order", () => {
+    const players = roster(Array(16).fill(1000));
+    const choose = (seed: string, entries = players) => findBestClubPlayBatchSelection(entries,
+      { courtCount: 2, sessionSeed: seed }).selection!.selections.map((s) => s.ids);
+    const first = choose("session-a");
+    expect(choose("session-b")).not.toEqual(first);
+    expect(choose("session-a", [...players].reverse())).toEqual(first);
+  });
+
+  it("counts earlier games but awards no missed turns before a join or during a break", () => {
+    const players = roster(Array(10).fill(1000));
+    const [returning, late] = players;
+    const entry = new Date(45 * 60_000);
+    Object.assign(late, { joinedAt: entry, availableSince: entry, matchmakingBaseline: 2 });
+    Object.assign(returning, { ladderEntryAt: entry, availableSince: entry, matchesPlayed: 1, matchmakingBaseline: 2 });
+    const history: SocialHistoryMatch[] = [
+      { team1: ["p0", "p2"], team2: ["p3", "p4"], createdAt: new Date(0) },
+      ...[10, 20, 30, 40].map((minute): SocialHistoryMatch => ({
+        team1: ["p2", "p3"], team2: ["p4", "p5"], createdAt: new Date(minute * 60_000),
+      })),
+    ];
+    const rotation = buildClubPlayRotation(players, players, history, buildClubPlayCompatibilityScorer(players), 1);
+    expect(rotation.turn("p0")).toMatchObject({ count: 2, behind: 0 });
+    expect(rotation.turn("p0").partners.get("p2")).toBe(1);
+    expect(rotation.turn("p1")).toMatchObject({ count: 2, behind: 0 });
+    expect(rotation.turn("p6").behind).toBeGreaterThan(0);
+    rotation.reserve(["p2", "p3", "p4", "p5"]);
+    expect(rotation.turn("p0").behind).toBeGreaterThan(0);
+    expect(rotation.turn("p1").behind).toBe(rotation.turn("p0").behind);
+  });
+
+  it("shares 30 staggered games across the 21-player club roster, including the lowest rating", () => {
+    const players = roster([1270, 1250, 1240, 1100, 1040, 1000, 990, 970, 950, 945, 940,
+      925, 890, 875, 840, 790, 780, 760, 750, 745, 625]);
+    for (const [i, p] of players.entries()) {
+      p.userId = String(i + 1).padStart(2, "0");
+      if ([4, 7, 9, 10, 11, 20, 21].includes(i + 1)) p.gender = PlayerGender.FEMALE;
+    }
+    const durations = [
+      [14, 12, 13, 14, 10, 10, 13, 12, 11, 11],
+      [14, 10, 14, 13, 10, 12, 12, 11, 11, 13],
+      [11, 14, 11, 12, 13, 14, 10, 10, 12, 13],
+    ];
+    const history: SocialHistoryMatch[] = [];
+    const free = [0, 0, 0];
+    while (Math.min(...free) < 120) {
+      const minute = Math.min(...free);
+      const courts = free.flatMap((t, i) => t === minute ? [i] : []);
+      const now = minute * 60_000;
+      const turns = buildRestTurnsByUserId(players, history.filter((m) => m.completedAt && m.completedAt.getTime() <= now));
+      for (const p of players) {
+        p.isBusy = p.availableSince.getTime() > now;
+        p.restTurns = turns.get(p.userId);
+      }
+      const batch = findBestClubPlayBatchSelection(players, {
+        courtCount: courts.length, sessionSeed: 1, history,
+      }).selection!;
+      for (const [index, selection] of batch.selections.entries()) {
+        const court = courts[index];
+        free[court] += durations[court].shift()!;
+        history.unshift({ ...selection.partition, createdAt: new Date(now), clubPlayOrder: index,
+          completedAt: new Date(free[court] * 60_000) });
+        for (const id of selection.ids) {
+          const p = players[Number(id) - 1];
+          expect(p.availableSince.getTime()).toBeLessThanOrEqual(now);
+          p.availableSince = new Date(free[court] * 60_000);
+          p.matchesPlayed++;
+        }
+      }
+    }
+    expect(history).toHaveLength(30);
+    expect(players.every((p) => p.matchesPlayed === 5 || p.matchesPlayed === 6)).toBe(true);
+    expect(players[20].matchesPlayed).toBe(6);
   });
 });

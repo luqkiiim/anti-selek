@@ -1,11 +1,10 @@
-import { getEffectiveMixedSide } from "@/lib/mixedSide";
-import { MixedSide, SessionBalanceMetric, SessionMode } from "@/types/enums";
+import { SessionBalanceMetric, SessionMode } from "@/types/enums";
 import { getArrivalPriorityTime } from "../arrivalPriority";
 import { buildBalanceGuardrail, isBalanceGuardrailAdmissible } from "../v3/balanceGuardrail";
-import { getExactPartitionKey, getPairKey } from "../v3/rematch";
+import { getExactPartitionKey } from "../v3/rematch";
 import { getSocialStarvationVector } from "../v3/scoring";
 import type { MatchmakingSearchBudget } from "../v3/searchBudget";
-import { evaluateBalancedPartitions, getDoublesPartitions, hasLegalEffectiveMixedSides } from "./balance";
+import { evaluateBalancedPartitions } from "./balance";
 import { buildActivePlayers } from "./fairness";
 import {
   buildLevelCompatibilityScorer, buildLevelVarietyScorer, LEVEL_SEVERE_COMPATIBILITY, LEVEL_SKILL_UNIT,
@@ -13,15 +12,12 @@ import {
 } from "./levelCompatibility";
 import type { SocialHistoryMatch } from "../v3/socialVariety";
 import { buildLevelDistributionContext, type LevelDistributionSnapshot } from "./levelDistribution";
-import { buildClubPlayCompatibilityScorer } from "./clubPlayCompatibility";
-import { buildClubPlayDistributionContext } from "./clubPlayDistribution";
-import { buildClubPlayRotation, CLUB_PLAY_QUALITY_UNIT } from "./clubPlayRotation";
 import { buildLevelRelationshipVariety, LEVEL_RELATIONSHIP_COST_SIZE } from "./levelRelationshipVariety";
 import {
   buildLevelGrouping, compareLevelVectors, getLevelBalancePolicy, getLevelQualityVector,
   type LevelPolicy, type LevelSelectionContext,
 } from "./levelPolicy";
-import { buildRestSummary, getQuartetRandomScore } from "./scoring";
+import { buildRestSummary, getQuartetRandomScore, summarizeSkillBatch } from "./scoring";
 import type {
   ActiveMatchmakerLadderPlayer, LadderBatchDebug, LadderBatchResult, LadderBatchSelection,
   LadderSelectionConstraints, LadderSingleCourtSelection, MatchmakerLadderPlayer,
@@ -58,51 +54,8 @@ export interface LevelBatchResult<T extends ActiveMatchmakerLadderPlayer> extend
   scheduleIndex: number | null;
 }
 
-function buildClubPlayRelationshipCost(history: readonly SocialHistoryMatch[]) {
-  const exact = new Map<string, number>();
-  const partners = new Map<string, number>();
-  const opponents = new Map<string, number>();
-  const increment = (counts: Map<string, number>, key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
-  for (const match of history) {
-    increment(exact, getExactPartitionKey(match));
-    for (const team of [match.team1, match.team2]) increment(partners, getPairKey(...team));
-    for (const left of match.team1) for (const right of match.team2) increment(opponents, getPairKey(left, right));
-  }
-  return (partition: SocialHistoryMatch) => [
-    exact.get(getExactPartitionKey(partition)) ?? 0,
-    [partition.team1, partition.team2].reduce((sum, team) => sum + (partners.get(getPairKey(...team)) ?? 0), 0),
-    partition.team1.reduce((sum, left) =>
-      sum + partition.team2.reduce((total, right) => total + (opponents.get(getPairKey(left, right)) ?? 0), 0), 0),
-  ];
-}
-
-function summarize<T extends ActiveMatchmakerLadderPlayer>(
-  selections: LadderSingleCourtSelection<T>[]
-): LadderBatchSelection<T> {
-  return {
-    selections,
-    restSummary: buildRestSummary(selections.flatMap((selection) => selection.players)),
-    maxLadderGap: Math.max(0, ...selections.map((selection) => selection.groupingSummary.maxLadderGap)),
-    totalLadderGap: selections.reduce((sum, selection) => sum + selection.groupingSummary.totalLadderGap, 0),
-    totalPointDiffGap: 0,
-    maxBalanceGap: Math.max(0, ...selections.map((selection) => selection.balanceGap)),
-    totalBalanceGap: selections.reduce((sum, selection) => sum + selection.balanceGap, 0),
-    maxPointDiffBalanceGap: Math.max(0, ...selections.map((selection) => selection.pointDiffGap)),
-    totalPointDiffBalanceGap: selections.reduce((sum, selection) => sum + selection.pointDiffGap, 0),
-    maxStrengthGap: Math.max(0, ...selections.map((selection) => selection.strengthGap)),
-    totalStrengthGap: selections.reduce((sum, selection) => sum + selection.strengthGap, 0),
-    totalRandomScore: selections.reduce((sum, selection) => sum + selection.randomScore, 0),
-  };
-}
-
 export function findBestLevelBatchSelection<T extends MatchmakerLadderPlayer>(
   players: T[], options: LevelSelectionOptions<T>
-): LevelBatchResult<ActiveMatchmakerLadderPlayer<T>> {
-  return findBestSkillBatchSelection(players, options);
-}
-
-export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
-  players: T[], options: LevelSelectionOptions<T> & { clubPlay?: { requiredPartitionKey?: string } },
 ): LevelBatchResult<ActiveMatchmakerLadderPlayer<T>> {
   type Player = ActiveMatchmakerLadderPlayer<T>;
   type Selection = LadderSingleCourtSelection<Player>;
@@ -113,7 +66,6 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
     selection: Selection; mask: bigint; order: number; skill: LevelCompatibility;
     alternatives: Alternative[]; variety?: readonly number[]; quality?: number[];
     distribution?: { impact: DistributionImpact; exposure: number };
-    clubCost?: { cost: number; boost: number };
   };
   type Baseline = { batch: LadderBatchSelection<Player>; candidates: Candidate[]; scheduleIndex: number };
   type State = {
@@ -124,7 +76,6 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
   type Compatible = {
     candidates: Candidate[]; minBalance: number; minSpread: number;
     minPairwise: number; minPointDiff: number; minVariety: number[];
-    minClubCost: number; minClubCostWithBoost: number;
     distribution?: { min: DistributionImpact; max: DistributionImpact };
   };
   const startedAt = performance.now();
@@ -163,12 +114,7 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
   const respectRest = options.respectPlayerRest !== false;
   const points = options.levelPolicy.metric === SessionBalanceMetric.SESSION_POINTS;
   const requiredCount = options.courtCount * 4;
-  const clubPlay = options.clubPlay;
-  const effectiveSides = clubPlay && options.sessionMode === SessionMode.MIXICANO
-    ? new Map(players.map((player) => [player.userId, getEffectiveMixedSide(player)])) : null;
-  const eligiblePlayers = effectiveSides
-    ? players.filter((player) => effectiveSides.get(player.userId)) : players;
-  const active = buildActivePlayers(eligiblePlayers, { randomFn: options.randomFn, respectPlayerRest: false });
+  const active = buildActivePlayers(players, { randomFn: options.randomFn, respectPlayerRest: false });
   const available = [...active].sort((a, b) => a.userId.localeCompare(b.userId));
   const byId = new Map(available.map((player) => [player.userId, player]));
   const bits = new Map(available.map((player, index) => [player.userId, BigInt(1) << BigInt(index)]));
@@ -203,19 +149,14 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
   if (requiredCount <= 0 || available.length < requiredCount || required.size > requiredCount ||
     [...required].some((id) => !byId.has(id)) || active.some((player) => !Number.isFinite(player.strength))) return empty();
 
-  const clubSkill = clubPlay ? buildClubPlayCompatibilityScorer(players, options.sessionMode) : null;
-  const scoreSkill = clubSkill?.score ?? buildLevelCompatibilityScorer(players, options.sessionMode, options.levelPolicy.metric);
+  const scoreSkill = buildLevelCompatibilityScorer(players, options.sessionMode, options.levelPolicy.metric);
   const history = options.history ?? [];
-  const clubDistribution = clubPlay && options.sessionMode === SessionMode.MIXICANO
-    ? buildClubPlayDistributionContext(players, history) : null;
-  const clubRotation = clubSkill ? buildClubPlayRotation(players, history, clubSkill) : null;
-  const distribution = clubDistribution ?? (options.level3
-    ? buildLevelDistributionContext(players, history, options.sessionMode, options.level3.groups) : null);
+  const distribution = options.level3
+    ? buildLevelDistributionContext(players, history, options.sessionMode, options.level3.groups) : null;
   const relationships = options.level3 ? buildLevelRelationshipVariety(history) : null;
-  const scoreLegacyVariety = !clubPlay && !options.level3 && history.length
+  const scoreLegacyVariety = !options.level3 && history.length
     ? buildLevelVarietyScorer(players, history, options.sessionMode) : null;
-  const scoreClubPlayVariety = clubSkill ? buildClubPlayRelationshipCost(history) : null;
-  const scoreVariety = relationships || scoreLegacyVariety || scoreClubPlayVariety;
+  const scoreVariety = relationships || scoreLegacyVariety;
   const varietySize = relationships ? LEVEL_RELATIONSHIP_COST_SIZE : 6;
   const distributionFor = (candidate: Candidate) => {
     if (!distribution) return undefined;
@@ -223,13 +164,12 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
       const target = distribution.snapshot(candidate.selection.partition, candidate.skill.matchType);
       candidate.distribution = {
         impact: distribution.impact(target),
-        exposure: clubDistribution ? clubDistribution.absoluteExposureChange(target) : distribution.exposureCost(target),
+        exposure: distribution.exposureCost(target),
       };
     }
     return candidate.distribution;
   };
   const relationshipCost = (candidate: Candidate, partition: Alternative["partition"]) => {
-    if (scoreClubPlayVariety) return scoreClubPlayVariety(partition);
     const exposure = distributionFor(candidate)?.exposure ?? 0;
     return relationships ? relationships.score(partition, exposure) : scoreLegacyVariety!(partition, candidate.skill.matchType);
   };
@@ -254,42 +194,17 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
       ...balanceAndRest,
     ];
   };
-  const clubCostOf = (candidate: Candidate) => {
-    if (!candidate.clubCost) {
-      const rotation = clubRotation!.cost(candidate.selection.ids);
-      const exposure = Math.round((distributionFor(candidate)?.exposure ?? 0) * CLUB_PLAY_QUALITY_UNIT / 4);
-      candidate.clubCost = {
-        cost: candidate.skill.worst + candidate.skill.mean + rotation.repeat + exposure,
-        boost: rotation.boost,
-      };
-    }
-    return candidate.clubCost;
-  };
-  const clubMixCost = (chosen: readonly Candidate[], remaining?: Compatible[]) => clubDistribution
-    ? Math.round(clubDistribution.absoluteDeviationChange(
-      impactsOf(chosen), remaining?.map((summary) => summary.distribution!),
-    ) * CLUB_PLAY_QUALITY_UNIT / 4) : 0;
-  const clubScoreOf = (chosen: readonly Candidate[], remaining: Compatible[] = [], withBoost = true) => {
-    const costs = chosen.map(clubCostOf);
-    return costs.reduce((sum, entry) => sum + entry.cost, 0) +
-      remaining.reduce((sum, summary) => sum + summary.minClubCost, 0) +
-      clubMixCost(chosen, remaining) -
-      (withBoost ? Math.max(0, ...costs.map((entry) => entry.boost),
-        ...remaining.map((summary) => summary.minClubCost - summary.minClubCostWithBoost)) : 0);
-  };
-  const qualityOf = (candidates: readonly Candidate[], variety = false, withBoost = true) => {
+  const qualityOf = (candidates: readonly Candidate[], variety = false) => {
     const skill = skillOf(candidates);
     const balanceAndRest = getLevelQualityVector(
       candidates.map((candidate) => candidate.selection), options.levelPolicy, respectRest,
     ).slice(2);
-    return clubPlay
-      ? [clubScoreOf(candidates, [], withBoost), ...skill, ...balanceAndRest]
-      : qualityVector(skill, balanceAndRest, variety ? varietyOf(candidates) : [],
-        variety && distribution ? distribution.band(impactsOf(candidates)) : undefined);
+    return qualityVector(skill, balanceAndRest, variety ? varietyOf(candidates) : [],
+      variety && distribution ? distribution.band(impactsOf(candidates)) : undefined);
   };
 
   const starvationContext = {
-    activePlayerCount: eligiblePlayers.filter((player) => !player.isPaused).length,
+    activePlayerCount: players.filter((player) => !player.isPaused).length,
     availablePlayers: available,
   };
   const arrivalVector = (selected: readonly Player[]) => {
@@ -372,18 +287,15 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
       let best: Selection | null = null;
       const alternatives: Alternative[] = [];
       const seenPartitions = scoreVariety ? new Set<string>() : null;
-      const partitions = clubPlay ? getDoublesPartitions(ids).filter((partition) => !effectiveSides ||
-        hasLegalEffectiveMixedSides(partition, (id) => effectiveSides.get(id))) :
-        evaluateBalancedPartitions(ids, byId, options.sessionMode).map(({ partition }) => partition);
+      const partitions = evaluateBalancedPartitions(ids, byId, options.sessionMode).map(({ partition }) => partition);
       for (const candidatePartition of partitions) {
         const partition = constraints.normalizePartition
           ? constraints.normalizePartition({ partition: candidatePartition, players: quartet, playersById: byId })
           : candidatePartition;
         if (!partition) continue;
-        if (seenPartitions || options.excludedPartitionKey || clubPlay?.requiredPartitionKey) {
+        if (seenPartitions || options.excludedPartitionKey) {
           const key = getExactPartitionKey(partition);
-          if (key === options.excludedPartitionKey || seenPartitions?.has(key) ||
-            (clubPlay?.requiredPartitionKey && clubPlay.requiredPartitionKey !== key)) continue;
+          if (key === options.excludedPartitionKey || seenPartitions?.has(key)) continue;
           seenPartitions?.add(key);
         }
         const team1 = partition.team1.map((id) => byId.get(id)!);
@@ -408,13 +320,11 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
   const prepared: Array<LevelSchedule<Player> & { index: number; candidates: Candidate[][] }> = [];
   runWithinBudget(() => {
     checkBudget();
-    const lower = effectiveSides ? available.map((player) => Number(effectiveSides.get(player.userId) === MixedSide.LOWER)) : null;
     for (let a = 0; a < available.length - 3; a++) {
       for (let b = a + 1; b < available.length - 2; b++) {
         for (let c = b + 1; c < available.length - 1; c++) {
           for (let d = c + 1; d < available.length; d++) {
             checkScanBudget();
-            if (lower && (lower[a] + lower[b] + lower[c] + lower[d]) % 2 !== 0) continue;
             quartets.push([available[a], available[b], available[c], available[d]]);
           }
         }
@@ -440,15 +350,14 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
   let bestQuality: number[] | null = null;
   let bestSchedule: number | null = null;
   let guardrail = context?.balanceGuardrail ?? null;
-  let skillEnvelope = clubPlay ? undefined : context?.skillEnvelope;
+  let skillEnvelope = context?.skillEnvelope;
   const admitsSkill = ([worst, total]: readonly number[]) => !skillEnvelope ||
     (worst <= skillEnvelope.allowedWorst && total <= skillEnvelope.allowedTotal);
   const globalLowerBound = optimisticFor(stateFor(BigInt(0)), Math.min(...prepared.map((schedule) => schedule.rank)));
 
   const runPass = (searchPhase: "baseline" | "skill" | "variety") => {
     const useVariety = searchPhase === "variety";
-    const orderPartition = (scores: readonly number[], balance: number, pointDiff: number) => clubPlay
-      ? [balance, ...scores] : [...scores, balance, pointDiff];
+    const orderPartition = (scores: readonly number[], balance: number, pointDiff: number) => [...scores, balance, pointDiff];
     const admitsPartition = (candidate: Candidate, alternative: Alternative) => !!guardrail &&
       alternative.balanceGap <= guardrail.allowedMaxBalanceGap &&
       (guardrail.allowedTotalBalanceGap === null || alternative.balanceGap <= candidate.selection.balanceGap);
@@ -462,7 +371,7 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
       }
       relationships.finalize();
     }
-    if (useVariety && !clubPlay && bestCandidates.length) {
+    if (useVariety && bestCandidates.length) {
       bestCandidates = bestCandidates.map((candidate) => ({ ...candidate,
         variety: relationshipCost(candidate, candidate.selection.partition),
       }));
@@ -485,8 +394,7 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
         for (const alternative of candidate.alternatives) {
           // With a total cap, a higher-gap split cannot belong to the
           // globally certified best worst/total balance batch.
-          if (!admitsPartition(candidate, alternative) ||
-            (clubPlay && alternative.balanceGap > candidate.selection.balanceGap)) continue;
+          if (!admitsPartition(candidate, alternative)) continue;
           const cost = relationshipCost(candidate, alternative.partition);
           if (!chosen || compareLevelVectors(orderPartition(cost, alternative.balanceGap, alternative.pointDiffGap),
             orderPartition(chosen.variety!, chosen.selection.balanceGap, chosen.selection.pointDiffGap)) < 0) {
@@ -528,8 +436,7 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
       if (cached) return cached;
       const summary: Compatible = {
         candidates: [], minBalance: Infinity, minSpread: Infinity, minPairwise: Infinity, minPointDiff: Infinity,
-        minVariety: useVariety && !clubPlay ? Array<number>(varietySize).fill(Infinity) : [],
-        minClubCost: Infinity, minClubCostWithBoost: Infinity,
+        minVariety: useVariety ? Array<number>(varietySize).fill(Infinity) : [],
         ...(useVariety && distribution ? { distribution: { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] } } : {}),
       };
       for (const candidate of list) {
@@ -540,11 +447,6 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
         if (searchPhase !== "baseline") {
           summary.minSpread = Math.min(summary.minSpread, candidate.skill.worst);
           summary.minPairwise = Math.min(summary.minPairwise, candidate.skill.mean);
-          if (clubPlay) {
-            const { cost, boost } = clubCostOf(candidate);
-            summary.minClubCost = Math.min(summary.minClubCost, cost);
-            summary.minClubCostWithBoost = Math.min(summary.minClubCostWithBoost, cost - boost);
-          }
           if (points) summary.minPointDiff = Math.min(summary.minPointDiff, candidate.selection.pointDiffGap);
           if (useVariety) for (let index = 0; index < summary.minVariety.length; index++) {
             summary.minVariety[index] = Math.min(summary.minVariety[index], candidate.variety![index]);
@@ -577,7 +479,7 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
           if ((mask & requiredMask) !== requiredMask) return;
           const stronger = strongerFor(state, schedule.rank);
           const fairnessCompare = bestStronger ? compareLevelVectors(stronger, bestStronger) : -1;
-          const batch = summarize(chosen.map((candidate) => candidate.selection));
+          const batch = summarizeSkillBatch(chosen.map((candidate) => candidate.selection));
           if (searchPhase === "baseline") {
             if (fairnessCompare < 0 || (fairnessCompare === 0 && (!baseline ||
               compareLevelVectors([batch.maxBalanceGap, batch.totalBalanceGap],
@@ -647,9 +549,7 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
             ] : []),
             ...qualityTailFor(state),
           ];
-          lowerQuality = clubPlay
-            ? [clubScoreOf(chosen, compatible), ...skillBound, ...balanceAndRestBound]
-            : qualityVector(skillBound, balanceAndRestBound, useVariety ? varietyOf(chosen).map((value, index) => value +
+          lowerQuality = qualityVector(skillBound, balanceAndRestBound, useVariety ? varietyOf(chosen).map((value, index) => value +
               compatible.reduce((sum, summary) => sum + summary.minVariety[index], 0)) : [],
             useVariety && distribution
               ? distribution.band(impactsOf(chosen), compatible.map((summary) => summary.distribution!)) : undefined);
@@ -693,14 +593,12 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
       guardrail = buildBalanceGuardrail(getLevelBalancePolicy(options.levelPolicy), established.batch);
       best = established.batch;
       bestCandidates = established.candidates;
-      bestQuality = qualityOf(bestCandidates, false, false);
+      bestQuality = qualityOf(bestCandidates);
       bestSchedule = established.scheduleIndex;
     }
     if (!limitReached) {
       enterPhase("quality");
-      if (clubPlay) {
-        runWithinBudget(() => runPass("variety"));
-      } else if (!skillEnvelope) {
+      if (!skillEnvelope) {
         runWithinBudget(() => runPass("skill"));
         if (!limitReached && bestCandidates.length) {
           const [worst, total] = skillOf(bestCandidates);
@@ -713,9 +611,9 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
           };
         }
       }
-      if (!clubPlay && scoreVariety && skillEnvelope && !limitReached) {
+      if (scoreVariety && skillEnvelope && !limitReached) {
         runWithinBudget(() => runPass("variety"));
-      } else if (!clubPlay && context?.skillEnvelope && !scoreVariety) {
+      } else if (context?.skillEnvelope && !scoreVariety) {
         runWithinBudget(() => runPass("skill"));
       }
     }
@@ -727,13 +625,6 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
     ? selection.selections.map((chosen, index) => distribution.snapshot(chosen.partition, bestCandidates[index].skill.matchType))
     : [];
   const distributionDiagnostics = distribution?.diagnostics(distributionSnapshots);
-  // A balance-only fallback did not spend the session's play-up boost.
-  const rankedForClubPlay = Boolean(clubPlay && best !== established?.batch);
-  const clubPlayRank = clubPlay ? qualityOf(bestCandidates, false, rankedForClubPlay) : [];
-  const boosted = rankedForClubPlay
-    ? bestCandidates.reduce<Candidate | undefined>((winner, candidate) =>
-      clubCostOf(candidate).boost > (winner ? clubCostOf(winner).boost : 0) ? candidate : winner, undefined)
-    : undefined;
   selection.selections = selection.selections.map((chosen, index) => {
     const diagnostics = {
       metric: options.levelPolicy.metric, levelSpread: chosen.groupingSummary.maxLadderGap,
@@ -747,19 +638,6 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
       allowedBalanceGap: guardrail!.allowedMaxBalanceGap, ceilingFeasible: guardrail!.ceilingFeasible,
       baselineCertified: true, searchLimitReached: limitReached,
     };
-    if (clubPlay) return {
-      ...chosen,
-      clubPlayContext: selectionContext,
-      clubPlayRank,
-      clubPlayDiagnostics: {
-        ...diagnostics,
-        clubPlayMatchType: distributionSnapshots[index],
-        clubPlayBoosted: bestCandidates[index] === boosted,
-        clubPlayPlayedUp: clubRotation!.playedUp(chosen.ids),
-        distribution: distributionDiagnostics,
-        fallback: !limitReached ? "none" : best === established?.batch ? "balance-baseline" : "quality",
-      },
-    };
     return {
       ...chosen,
       levelContext: selectionContext,
@@ -770,7 +648,6 @@ export function findBestSkillBatchSelection<T extends MatchmakerLadderPlayer>(
     };
   });
   debug.levelDiagnostics = selection.selections[0]?.levelDiagnostics;
-  if (clubPlay) debug.clubPlayDiagnostics = selection.selections[0]?.clubPlayDiagnostics;
   debug.chosenQuartets = selection.selections.map((chosen) => chosen.ids);
   debug.chosenMaxLadderGap = selection.maxLadderGap;
   debug.chosenTotalLadderGap = selection.totalLadderGap;
