@@ -39,15 +39,17 @@ export function Row({
   title,
   sub,
   icon: Icon = UsersThree,
+  disabled,
   onClick,
 }: {
   title: string;
   sub?: string;
   icon?: Icon;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
-    <button className="link-row" onClick={onClick}>
+    <button className="link-row" disabled={disabled} onClick={onClick}>
       <Icon size={25} weight="duotone" />
       <span>
         <strong>{title}</strong>

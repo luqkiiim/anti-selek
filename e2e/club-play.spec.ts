@@ -98,9 +98,28 @@ test("prepares Club Play and records a mixed match", async ({ page }) => {
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Team 1 score" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "More options", exact: true }).click();
-  await page.getByRole("button", { name: "Match history", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/session/${code}/history`));
+  // New courts are visible before the follow-up session read completes.
+  // Navigation must work during that window without permitting another write.
+  const refresh = Promise.withResolvers<void>();
+  await page.route(`**${endpoint}`, async route => {
+    await refresh.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    const refreshing = page.waitForRequest(request => new URL(request.url()).pathname === endpoint);
+    await page.getByRole("button", { name: "Create matches", exact: true }).click();
+    await refreshing;
+    await expect(page.getByRole("textbox", { name: "Team 1 score" })).toBeVisible();
+    await page.getByRole("button", { name: "More options", exact: true }).click();
+    const options = page.getByRole("dialog", { name: "Options", exact: true });
+    await expect(options.getByRole("button", { name: "Finish session", exact: true })).toBeDisabled();
+    const historyButton = options.getByRole("button", { name: "Match history", exact: true });
+    await expect(historyButton).toBeEnabled({ timeout: 2_000 });
+    await historyButton.click();
+    await expect(page).toHaveURL(new RegExp(`/session/${code}/history`));
+  } finally {
+    refresh.resolve();
+  }
   await expectCurrentUi(page);
   const history = page.getByRole("region", { name: "Session match history" });
   await expect(history.getByRole("heading", { name: "E2E Club Play" })).toBeVisible();

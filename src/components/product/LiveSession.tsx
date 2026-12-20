@@ -1720,7 +1720,8 @@ export default function LiveSession({
                                 : "Choose next match"
                             : "Next match"
           }
-          busy={action.busy || deleting || rollingBack}
+          // Court updates can still be refreshing when Options opens. Keep history and dismissal available.
+          busy={deleting || rollingBack || (action.busy && sheet !== "menu")}
           onClose={closeSheet}
         >
           <ErrorText error={action.error} />
@@ -1735,15 +1736,15 @@ export default function LiveSession({
               }} />
           ) : sheet === "menu" ? (
             <>
-              <Row title="Share session" icon={ShareNetwork} onClick={() => { setSheet(""); setShareMode("message"); }} />
-              {canJoin && <Row title="Join session" icon={UsersThree} onClick={() => { setSheet(""); setTab("Players"); }} />}
-              <Row title="Session guide" icon={BookOpen} onClick={() => setSheet("guide")} />
+              <Row disabled={action.busy} title="Share session" icon={ShareNetwork} onClick={() => { setSheet(""); setShareMode("message"); }} />
+              {canJoin && <Row disabled={action.busy} title="Join session" icon={UsersThree} onClick={() => { setSheet(""); setTab("Players"); }} />}
+              <Row disabled={action.busy} title="Session guide" icon={BookOpen} onClick={() => setSheet("guide")} />
               <Row title="Match history" icon={ClockCounterClockwise} onClick={() => { setSheet(""); openHistory(); }} />
               {canManage && !ended && <>
-                <Row title="Session settings" icon={GearSix} onClick={openLiveSettings} />
-                <Row title="Finish session" icon={SignOut} onClick={openFinish} />
+                <Row disabled={action.busy} title="Session settings" icon={GearSix} onClick={openLiveSettings} />
+                <Row disabled={action.busy} title="Finish session" icon={SignOut} onClick={openFinish} />
                 {tab === "Courts" && canClearCourts && (
-                  <Row title="Clear all courts" icon={Trash} onClick={() => startConfirmedControl({
+                  <Row disabled={action.busy} title="Clear all courts" icon={Trash} onClick={() => startConfirmedControl({
                     kind: "courts-clear",
                     expected: { courts: clearableCourts, nextUp: nextUpForClear },
                     hasPendingApproval: s.courts.some(court => court.currentMatch?.status === MatchStatus.PENDING_APPROVAL),
@@ -1751,10 +1752,10 @@ export default function LiveSession({
                 )}
               </>}
               {s?.viewerCanDelete && (
-                <Row title={s.status === "ACTIVE" ? "Cancel session" : "Delete session"} icon={Trash} onClick={() => { action.setError(""); setSheet("delete"); }} />
+                <Row disabled={action.busy} title={s.status === "ACTIVE" ? "Cancel session" : "Delete session"} icon={Trash} onClick={() => { action.setError(""); setSheet("delete"); }} />
               )}
               {s?.viewerCanRollback && (
-                <Row title="Rollback session" icon={Trash} onClick={() => { action.setError(""); setSheet("rollback"); }} />
+                <Row disabled={action.busy} title="Rollback session" icon={Trash} onClick={() => { action.setError(""); setSheet("rollback"); }} />
               )}
             </>
           ) : sheet === "settings" ? (
