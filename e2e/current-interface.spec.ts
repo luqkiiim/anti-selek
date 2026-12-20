@@ -2,7 +2,40 @@ import { expect, test, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { expectCurrentUi } from "./current-ui";
 import { e2eDatabaseUrl } from "./env";
-import { hostClubId, signInAsAdmin } from "./helpers";
+import { hostClubId, scoreSessionCode, signInAsAdmin } from "./helpers";
+
+test("Back from a live session skips tab changes while history returns to the selected tab", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAsAdmin(page);
+  const clubUrl = "/club/community-score-e2e?tab=club";
+  await page.goto(clubUrl);
+  await expectCurrentUi(page, "club");
+  await page.getByRole("button", { name: "Continue hosting", exact: true }).click();
+  await expectCurrentUi(page, "session");
+  const tabs = page.getByRole("navigation", { name: "Session navigation" });
+  for (const name of ["Players", "Standings"]) {
+    await tabs.getByRole("button", { name, exact: true }).click();
+    await expect(page).toHaveURL(`/session/${scoreSessionCode}?tab=${name.toLowerCase()}`);
+  }
+
+  await page.getByRole("button", { name: "More options", exact: true }).click();
+  await page.getByRole("button", { name: "Match history", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Session match history" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to session" }).click();
+  await expectCurrentUi(page, "session");
+  await expect(tabs.getByRole("button", { name: "Standings" })).toHaveAttribute("aria-current", "page");
+
+  const back = page.getByRole("banner").getByRole("button", { name: "Back", exact: true });
+  await back.click();
+  await expect(page).toHaveURL(clubUrl);
+  await expectCurrentUi(page, "club");
+
+  await page.goto(`/session/${scoreSessionCode}?tab=players`);
+  await expectCurrentUi(page, "session");
+  await back.click();
+  await expect(page).toHaveURL(clubUrl);
+  await expectCurrentUi(page, "club");
+});
 
 test("Back from a past session returns to the club’s Sessions tab", async ({ page }) => {
   const db = new PrismaClient({ datasources: { db: { url: e2eDatabaseUrl } } });

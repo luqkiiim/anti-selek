@@ -24,7 +24,21 @@ export default function SessionRoute({ historyView = false }: { historyView?: bo
   const globalClubId = isGlobal ? globalIds[0] : undefined;
   const [session, setSession] = useState<SessionData | null>(null);
   const clubId = globalClubId ?? session?.clubId;
-  const fallback = clubId ? clubHref(clubId, "sessions", isGlobal) : "/";
+  const clubSessions = clubId ? clubHref(clubId, "sessions", isGlobal) : "/";
+  function backToClub() {
+    // Keep the originating club (including an interclub guest) when possible.
+    // Direct links and session setup have no club screen to pop back to.
+    const from = window.history.state?.antiSelekFrom;
+    const previous = typeof from === "string" && from.startsWith("/club/") ? new URL(from, location.origin) : null;
+    if (previous && /^\/club\/[^/]+$/.test(previous.pathname) &&
+        ["club", "sessions"].includes(previous.searchParams.get("tab") ?? "club") &&
+        !previous.searchParams.has("member")) {
+      router.back();
+      return;
+    }
+    const home = clubId ? clubHref(clubId, "club", isGlobal) : "/";
+    navigateApp(router, session?.status === "COMPLETED" ? clubSessions : home, true);
+  }
   useEffect(() => {
     if (status === "unauthenticated") router.replace(withCallbackUrl("/signin", href));
   }, [status, router, href]);
@@ -36,13 +50,13 @@ export default function SessionRoute({ historyView = false }: { historyView?: bo
   return <AppShell>{historyView ? <div className="pc-app"><SessionMatchHistory key={screenKey} code={code} globalClubId={globalClubId} covered={!!member} onBack={() => backInApp(router, sessionHref(code, globalClubId))} onNavigate={href => navigateApp(router, href)} /></div> : <LiveSession
     key={screenKey} code={code} globalClubId={globalClubId} covered={!!member}
     activeTab={getSessionTab(params.get("tab"))}
-    onTabChange={tab => navigateApp(router, changeAppQuery(href, { tab: tab.toLowerCase() }))}
+    onTabChange={tab => navigateApp(router, changeAppQuery(href, { tab: tab.toLowerCase() }), true)}
     onSessionData={setSession}
     onOpenProfile={openMember}
     onHistory={() => navigateApp(router, `/session/${encodeURIComponent(code)}/history${globalClubId ? `?view=global&clubId=${encodeURIComponent(globalClubId)}` : ""}`)}
-    onBack={() => backInApp(router, fallback)}
+    onBack={backToClub}
     onEnded={async () => {}}
-    onDeleted={async () => navigateApp(router, fallback, true)}
+    onDeleted={async () => navigateApp(router, clubSessions, true)}
   />}{member && <ProfileOverlay playerId={member} clubId={params.get("profileClubId") ?? ""} globalView={!!globalClubId} onBack={() => backInApp(router, changeAppQuery(href, { member: null, profileClubId: null }))} onOpenMember={openMember} />}</AppShell>;
 }
 export function SessionHistoryRoute() { return <SessionRoute historyView />; }
