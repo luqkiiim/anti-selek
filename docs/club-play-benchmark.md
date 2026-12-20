@@ -10,25 +10,27 @@ The opening case stops after 32 completions. The late case adds the two players
 after the fourth completion and stops after 40. Both use four courts and
 simulated match timing. Keep input and output files under protected `private/`.
 
-## Club Play with completed-match waiting turns
+## Refined Club Play
 
 Run `npm run benchmark:club-play -- --policies=club-play --seeds=1,4729,104729` to exercise the synthetic scenarios. The runner supplies the simulated clock and a repeatable session ID. For each new selection or reservation it independently enumerates legal teams in court order, checks the team gap and projected start limit, and verifies that the chosen split qualified. The queue activates as displayed if all four players remain available.
 
-The 26 default scenarios across three seeds produced 78 sessions and 2,122 court decisions. All decisions passed the checks. No selection timed out or failed. Everyone who could form a legal court started at least one game. In the nine sessions with attendance changes and automatic reservations, the spread in completed games among full-time players was one game in eight sessions and two games in one. These scenarios use 8–10 minute games, with the last games often still in progress at the cutoff.
+The 26 default scenarios across three seeds produced 78 sessions and 2,124 court checks. All decisions passed the checks. No selection timed out or failed. Everyone who could form a legal court started at least one game. In the nine sessions with attendance changes and automatic reservations, the spread in completed games among full-time players was one game in eight sessions and two games in one. These scenarios use 8–10 minute games, with the last games often still in progress at the cutoff.
 
 The attendance tests in `clubPlayBenchmark.test.ts` compare two hours of events with the same events compressed into two minutes. They check team assignments, availability, queue actions and participation. The database integration test in `generate-match/route.integration.test.ts` checks recorded turn counts when a guest arrives late and a player takes two breaks, one with and one without a completed match.
 
-A separate replay used fixed ratings, 21 players, three courts and 30 matches per session. All 43,200 team assignments from 1,440 accelerated sessions matched the completed-match prototype at normal speed with identical draws and event order.
+Two of the three wide-rating, 20-game queued runs finished with a three-game spread. On the outlier roster, bounding the skill penalty reduced the spread to one game in all three runs. Scaling down the format preference on tightly rated rosters preserved mixed play in the equal-rating scenarios.
+
+A separate replay used fixed ratings, 21 players, three courts and 30 matches per session. All 50,760 assignments across 1,692 sessions matched the refined prototype, including late arrivals and breaks.
 
 | Scenario | Sessions | Sessions where all full-time players played 5–6 games | Lowest-rated player's games |
 | --- | ---: | ---: | --- |
-| Full attendance | 540 | 540 | 5 in 159 sessions, 6 in 381 |
-| Next up enabled | 288 | 283 | 5 in 83 sessions, 6 in 205 |
-| Lowest-rated player arrived late | 288 | 288 | 4 in 15 sessions, 5 in 273 |
-| Lowest-rated player took a break | 288 | 288 | 4 in 102 sessions, 5 in 142, 6 in 44 |
-| Game lengths of 6–20 minutes | 36 | 36 | 5 in 14 sessions, 6 in 22 |
+| Full attendance | 540 | 540 | 5 in 189 sessions, 6 in 351 |
+| All courts reopen together | 288 | 288 | 5 in 113 sessions, 6 in 175 |
+| Next up enabled | 288 | 270 | 4 in 4 sessions, 5 in 149, 6 in 135 |
+| Lowest-rated player arrived late | 288 | 287 | 4 in 45 sessions, 5 in 243 |
+| Lowest-rated player took a break | 288 | 275 | 3 in 16 sessions, 4 in 228, 5 in 43, 6 in 1 |
 
-The first four scenarios used 10–14 minute games. Only the Next up scenario reserved games in advance. In five queued sessions one player got seven games. Both attendance scenarios added two players at minute 20 and gave a third player a 20-minute break at their first opportunity from minute 40. The two lowest-rated players swapped roles. Every returning player started another game within 24 simulated minutes. Live ratings, court timing and host choices can change these outcomes.
+Games lasted 10–14 minutes, or 12 minutes when all courts reopened together. Only the Next up scenario reserved games in advance. Both attendance scenarios added two players at minute 20 and gave a third player a 20-minute break at their first opportunity from minute 40. The two lowest-rated players swapped roles. Live ratings, court timing and host choices can change these outcomes.
 
 ## Earlier algorithm and historical results
 

@@ -141,7 +141,7 @@ describe("Club Play selection", () => {
     expect(result.selection?.selections.map((court) => court.clubPlayDiagnostics?.matchType)).toEqual(["MIXED", "MIXED"]);
   });
 
-  it("aligns mixed cohorts by relative strength and still uses raw team balance", () => {
+  it("compares raw ratings across mixed sides and balances the teams", () => {
     const players = [
       player("u1", 1300), player("u2", 1250), player("u3", 1100), player("u4", 1050),
       player("l1", 950, { gender: PlayerGender.FEMALE }), player("l2", 900, { gender: PlayerGender.FEMALE }),
@@ -149,8 +149,10 @@ describe("Club Play selection", () => {
     ];
     const scorer = buildClubPlayCompatibilityScorer(players);
     const topFour = [players[0], players[1], players[4], players[5]];
-    const mismatchedRanks = [players[0], players[1], players[6], players[7]];
-    expect(scorer.score(topFour).worst).toBeLessThan(scorer.score(mismatchedRanks).worst);
+    // A top-ranked pair on each side can still span 400 rating points.
+    const closer = [players[2], players[3], players[4], players[5]];
+    expect(scorer.score(closer).worst).toBeLessThan(scorer.score(topFour).worst);
+    expect(scorer.score(topFour).loads).toEqual(buildClubPlayCompatibilityScorer(players, SessionMode.MEXICANO).score(topFour).loads);
     const selection = findBestClubPlayBatchSelection(players, {
       courtCount: 1, lockedPlayerIds: new Set(topFour.map(({ userId }) => userId)),
     }).selection?.selections[0];
@@ -267,7 +269,7 @@ describe("Club Play selection", () => {
     expect(rotation.turn("p1").behind).toBe(rotation.turn("p0").behind);
   });
 
-  it("shares 30 staggered games across the 21-player club roster, including the lowest rating", () => {
+  function playStaggeredSession(sessionSeed: number) {
     const players = roster([1270, 1250, 1240, 1100, 1040, 1000, 990, 970, 950, 945, 940,
       925, 890, 875, 840, 790, 780, 760, 750, 745, 625]);
     for (const [i, p] of players.entries()) {
@@ -291,7 +293,7 @@ describe("Club Play selection", () => {
         p.restTurns = turns.get(p.userId);
       }
       const batch = findBestClubPlayBatchSelection(players, {
-        courtCount: courts.length, sessionSeed: 1, history,
+        courtCount: courts.length, sessionSeed, history,
       }).selection!;
       for (const [index, selection] of batch.selections.entries()) {
         const court = courts[index];
@@ -308,6 +310,21 @@ describe("Club Play selection", () => {
     }
     expect(history).toHaveLength(30);
     expect(players.every((p) => p.matchesPlayed === 5 || p.matchesPlayed === 6)).toBe(true);
-    expect(players[20].matchesPlayed).toBe(6);
+    return {
+      lowestStarts: players[20].matchesPlayed,
+      closeMens: history.filter((game) => {
+        const ids = [...game.team1, ...game.team2];
+        return ids.includes("01") && ids.every((id) => {
+          const p = players[Number(id) - 1];
+          return p.gender === PlayerGender.MALE && p.strength >= 1000;
+        });
+      }).length,
+    };
+  }
+
+  it("shares 30 staggered games while making room for close men's games and sixth turns at the lowest rating", () => {
+    const sessions = Array.from({ length: 12 }, (_, index) => playStaggeredSession(index + 1));
+    expect(sessions.filter((s) => s.lowestStarts === 6).length).toBeGreaterThanOrEqual(6);
+    expect(sessions.reduce((sum, s) => sum + s.closeMens, 0)).toBeGreaterThanOrEqual(sessions.length);
   });
 });

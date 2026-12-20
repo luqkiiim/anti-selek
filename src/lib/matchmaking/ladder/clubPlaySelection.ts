@@ -35,6 +35,8 @@ export type ClubPlaySelectionOptions<T extends MatchmakerLadderPlayer> = Pick<Le
 };
 
 const NORMAL_BALANCE_GAP = 50;
+// Bound the fourth-power skill cost so extreme gaps cannot overwhelm waiting priority.
+const MAX_SKILL_COST = 36;
 const balanceCost = (gap: number) => (gap / 35) ** 2;
 
 type Quartet<T> = [T, T, T, T];
@@ -144,8 +146,8 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
     for (const [i, candidate] of candidates.entries()) {
       if (i % 64 === 0 && expired()) return empty(true);
       if (candidate.gap > allowedBalanceGap || candidate.projectedStarts > maxStarts) continue;
-      const { partition, ids, skill: { fit, matchType, loads } } = candidate;
-      let score = 1.5 * fit + balanceCost(candidate.gap);
+      const { partition, ids, skill: { fit, matchType, loads, courtCost } } = candidate;
+      let score = Math.min(MAX_SKILL_COST, 1.5 * fit) + balanceCost(candidate.gap) + courtCost;
       if (rotation.seen.has(getExactPartitionKey(partition))) score += 2;
       for (const team of [partition.team1, partition.team2]) {
         for (const [k, id] of team.entries()) {
