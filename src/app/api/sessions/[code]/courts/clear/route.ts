@@ -14,7 +14,8 @@ import { applyPendingPlayerGroupChangesInTransaction } from "@/lib/playerGroupPr
 import { prisma } from "@/lib/prisma";
 import { checkInvalidTargetRateLimit, invalidTargetResponse, rateLimit } from "@/lib/rateLimit";
 import { getSessionOperatorMembership } from "@/lib/sessionCollab";
-import { collaborationEvent, isUpgradedCollaboration } from "@/lib/sessionCollaboration";
+import { recordMatchUndo } from "@/lib/matchmaking/clubPlayPersistence";
+import { isUpgradedCollaboration } from "@/lib/sessionCollaboration";
 import { sessionMatchMutationTransaction, type SessionMutationActor } from "@/lib/sessionProfileIdentity";
 import { getQueuedMatchUserIds } from "@/lib/sessionQueue";
 import { sportingJson } from "@/lib/sportingResponse";
@@ -84,8 +85,8 @@ function clearCourts(sessionId: string, actor: SessionMutationActor, expected: C
     const clearedCourts = clearTargets.map(({ courtId, matchId }) => ({ courtId, matchId }));
     if (upgraded) {
       await tx.session.update({ where: { id: sessionId }, data: { resultsRevision: { increment: 1 } } });
-      for (const { matchId } of clearedCourts) await collaborationEvent(tx, sessionId, actor.userId, "undoMatch", { matchId });
     }
+    for (const { match } of assignmentsToClear) await recordMatchUndo(tx, match, actor.userId, upgraded);
     return { clearedCourts, queuedMatch: null };
   });
 }

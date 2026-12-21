@@ -33,6 +33,7 @@ export type ClubPlaySelectionOptions<T extends MatchmakerLadderPlayer> = Pick<Le
   requiredPartitionKey?: string;
   sessionMode?: SessionMode;
   sessionSeed?: string | number;
+  clearedPartitionKeys?: readonly string[];
 };
 
 const NORMAL_BALANCE_GAP = 50;
@@ -68,6 +69,9 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
   const roster = players.filter((p) => !p.isPaused && (!mixed || side(p.userId)));
   if (!Number.isInteger(courtCount) || courtCount < 1 || roster.some((p) => !Number.isFinite(p.strength))) return empty();
   const rotation = buildClubPlayRotation(players, roster, options.history ?? [], skill, options.sessionSeed ?? 0);
+  // Never-cleared splits come first, then the least recently cleared.
+  const cleared = new Map(options.clearedPartitionKeys?.map((key, i) => [key, i + 1]));
+  const lastClear = (split: LadderDoublesPartition) => cleared.size ? cleared.get(getExactPartitionKey(split)) ?? 0 : 0;
   let available = buildActivePlayers(roster, { randomFn: () => 0 })
     .sort((a, b) => a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0);
   for (const p of available) p.effectiveMatchCount = rotation.turn(p.userId).count;
@@ -127,10 +131,10 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
         [...locked].filter((id) => !ids.includes(id)))) continue;
       const projectedStarts = 1 + Math.max(...quartet.map((p) => p.effectiveMatchCount));
       let fit: Candidate<Player>["skill"] | undefined;
-      // All splits put ids[0] first. Try their partners in session draw order
-      // so both searches keep a seeded choice when the best scores tie.
+      // Both searches keep the first split on equal scores. All splits put
+      // ids[0] first, so the draw orders that player's possible partners.
       const partitions = getDoublesPartitions(ids).sort((left, right) =>
-        rotation.drawPosition(left.team1[1]) - rotation.drawPosition(right.team1[1]));
+        lastClear(left) - lastClear(right) || rotation.drawPosition(left.team1[1]) - rotation.drawPosition(right.team1[1]));
       for (const partition of partitions) {
         if (mixed && !hasLegalEffectiveMixedSides(partition, side)) continue;
         if (options.excludedPartitionKey || options.requiredPartitionKey) {

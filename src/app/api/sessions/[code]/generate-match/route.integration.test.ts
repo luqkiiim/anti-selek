@@ -559,6 +559,32 @@ describe("Club Play assignments", () => {
     return { sessionId, code, clubId, courtIds, playerIds };
   }
 
+  it.each(["Clear court", "Clear all courts"])("redraws tied Club Play partners after %s", async (scope) => {
+    const { sessionId, code, courtIds, playerIds } = await setup([0, 0, 0, 0], SessionMode.MIXICANO);
+    const { POST: clearAll } = await import("../courts/clear/route");
+    const courtId = courtIds[0];
+    const partners: string[] = [];
+    for (let draw = 0; draw < 4; draw++) {
+      const response = await postGenerateMatch(code, { courtId });
+      expect(response.status).toBe(200);
+      const match = await response.json();
+      const ids = getSelectedIds(match);
+      expect([...ids].sort()).toEqual(playerIds);
+      partners.push(ids[ids.indexOf(playerIds[0]) ^ 1]);
+
+      const cleared = scope === "Clear court"
+        ? await postGenerateMatch(code, { courtId, undoCurrentMatch: true })
+        : await clearAll(new Request(`http://localhost/api/sessions/${code}/courts/clear`, {
+          method: "POST", body: JSON.stringify({ courts: [{ courtId, matchId: match.id, scoreRevision: 0 }], nextUp: null }),
+        }), { params: Promise.resolve({ code }) });
+      expect(cleared.status).toBe(200);
+      expect(await prisma.match.count({ where: { sessionId } })).toBe(0);
+    }
+    expect(new Set(partners.slice(0, 3)).size).toBe(3);
+    expect(partners[3]).not.toBe(partners[2]);
+    expect(await prisma.sessionPlayer.count({ where: { sessionId, matchesPlayed: { gt: 0 } } })).toBe(0);
+  });
+
   it("fills the largest legal batch across saved groups and records started Mixed categories", async () => {
     const { sessionId, code, courtIds, playerIds } = await setup(Array(8).fill(0), SessionMode.MIXICANO, true);
     const response = await postGenerateMatch(code, { courtIds });

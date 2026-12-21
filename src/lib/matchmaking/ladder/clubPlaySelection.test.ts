@@ -299,6 +299,9 @@ describe("Club Play selection", () => {
     // Both splits remain within the allowed gap, but only one balances exactly.
     players[0].strength = players[2].strength = 1001;
     expect(openings()).toEqual(new Set(["p0|p3||p1|p2"]));
+    const best = "p0|p3||p1|p2";
+    const redraw = findBestClubPlayBatchSelection(players, { courtCount: 1, clearedPartitionKeys: [best] });
+    expect(getExactPartitionKey(redraw.selection!.selections[0].partition)).toBe(best);
   });
 
   it("keeps the draw independent of past sessions and input order", () => {

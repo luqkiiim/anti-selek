@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { withLegacySportingAliases } from "@/lib/sportingIdentity";
 import { getSessionModeLabel } from "@/lib/sessionModeLabels";
 import type { SideSpecificCourtCreateType } from "@/lib/courtCreate";
-import { clubPlayBreakEvents, clubPlayBreaksByPlayer, type ClubPlayBreak } from "@/lib/matchmaking/clubPlayBreaks";
+import { clearedClubPlayPartitions, clubPlayUndoEvents } from "@/lib/matchmaking/clubPlayPersistence";
+import { CLUB_PLAY_BREAK, clubPlayBreaksByPlayer, type ClubPlayBreak } from "@/lib/matchmaking/clubPlayBreaks";
 import { getEffectiveSessionType } from "@/lib/sessionSettings";
 import { SessionMode, SessionType } from "@/types/enums";
 import type { ManualMatchTeams } from "@/lib/matchmaking/manualMatch";
@@ -39,7 +40,11 @@ const sessionRecordInclude = {
   },
   courts: { where: { isActive: true } },
   matches: true,
-  collaborationEvents: clubPlayBreakEvents,
+  collaborationEvents: {
+    orderBy: clubPlayUndoEvents.orderBy,
+    where: { action: { in: [CLUB_PLAY_BREAK, clubPlayUndoEvents.where.action] } },
+    select: { detailsJson: true },
+  },
   sessionClubs: {
     include: {
       club: { select: { id: true, name: true } },
@@ -54,11 +59,13 @@ async function loadMatchmakingSession(where: { code: string } | { id: string }) 
   const { collaborationEvents, ...record } = session;
   const players = await withSessionProfileRatings(prisma, session, session.players);
   const seats: (typeof players[number] & { restBreaks?: ClubPlayBreak[] })[] = players;
+  let clubPlayClears: string[] = [];
   if (getEffectiveSessionType(session) === SessionType.CLUB_PLAY && collaborationEvents?.length) {
+    clubPlayClears = clearedClubPlayPartitions(collaborationEvents);
     const breaks = clubPlayBreaksByPlayer(collaborationEvents);
     for (const seat of seats) seat.restBreaks = breaks.get(seat.playerId);
   }
-  return withLegacySportingAliases({ ...record, players: seats });
+  return withLegacySportingAliases({ ...record, players: seats, ...(clubPlayClears.length ? { clubPlayClears } : {}) });
 }
 
 export function loadSessionRecord(code: string) {

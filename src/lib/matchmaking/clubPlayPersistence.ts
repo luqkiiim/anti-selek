@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import type { Match, Prisma } from "@prisma/client";
+import { collaborationEvent } from "@/lib/sessionCollaboration";
+import { getExactPartitionKey } from "./v3/rematch";
 import { getGuestRatingsByUserId } from "@/lib/guestRating";
 import { consumeSkipNextMatches } from "@/lib/sessionSkipNext";
 import { getEffectiveMixedSide } from "@/lib/mixedSide";
@@ -48,6 +50,7 @@ type Commitment = {
   isAutomatic?: boolean;
 };
 type DecisionSource = Parameters<typeof getSessionSettings>[0] & {
+  clubPlayClears?: readonly string[];
   respectPlayerRest?: boolean;
   autoQueueEnabled?: boolean;
   courts: readonly { id: string }[];
@@ -83,6 +86,7 @@ export function getClubPlayDecisionBasis(session: DecisionSource, ratings: Reado
   return createHash("sha256").update(JSON.stringify([
     settings, session.courts.map((court) => court.id).sort(), roster, matches,
     session.queuedMatch ? commitmentKey(session.queuedMatch) : null,
+    ...(session.clubPlayClears?.length ? [session.clubPlayClears] : []),
   ])).digest("hex");
 }
 
@@ -97,6 +101,32 @@ function parseReason(reason?: string | null): Record<string, unknown> | null {
 
 export function isAutomaticClubPlayReason(reason?: string | null) {
   return parseReason(reason)?.source === "club-play";
+}
+
+// Clearing a court advances the draw without creating a played match.
+export async function recordMatchUndo(
+  tx: Prisma.TransactionClient, match: Match, actorUserId: string, upgraded: boolean,
+) {
+  const clubPlay = isAutomaticClubPlayReason(match.matchmakingReasonJson);
+  if (!upgraded && !clubPlay) return;
+  const clubPlayPartitionKey = clubPlay ? getExactPartitionKey({
+    team1: [match.team1Player1Id, match.team1Player2Id],
+    team2: [match.team2Player1Id, match.team2Player2Id],
+  }) : undefined;
+  await collaborationEvent(tx, match.sessionId, actorUserId, "undoMatch", { matchId: match.id, clubPlayPartitionKey });
+}
+
+export const clubPlayUndoEvents = {
+  where: { action: "undoMatch" },
+  orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+  select: { detailsJson: true },
+};
+
+export function clearedClubPlayPartitions(events: { detailsJson: string }[] = []) {
+  return events.flatMap(({ detailsJson }) => {
+    const key = parseReason(detailsJson)?.clubPlayPartitionKey;
+    return typeof key === "string" ? [key] : [];
+  });
 }
 
 /** A skip counts only when the game it was skipped for actually starts. */
@@ -138,12 +168,16 @@ export async function isClubPlayDecisionCurrent(
       matches: { where: { status: { in: commitmentStatuses } } },
       courts: { where: { isActive: true }, select: { id: true } },
       queuedMatch: !excludeQueue,
+      collaborationEvents: clubPlayUndoEvents,
     },
   });
   if (!session || getEffectiveSessionType(session) !== SessionType.CLUB_PLAY) return false;
   const players = await withSessionProfileRatings(tx, session, session.players);
   const ratings = await getClubPlayRatings(tx, { ...session, players });
-  const basis = getClubPlayDecisionBasis({ ...session, queuedMatch: excludeQueue ? null : session.queuedMatch }, ratings);
+  const basis = getClubPlayDecisionBasis({
+    ...session, queuedMatch: excludeQueue ? null : session.queuedMatch,
+    clubPlayClears: clearedClubPlayPartitions(session.collaborationEvents),
+  }, ratings);
   return reasons.every((reason) => reason?.clubPlayBasis === basis);
 }
 
