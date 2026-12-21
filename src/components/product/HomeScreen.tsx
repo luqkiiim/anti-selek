@@ -260,7 +260,7 @@ export default function HomeScreen({ inviteClubId }: { inviteClubId?: string }) 
                     Create club
                   </button>
                   <button
-                    className="text-button"
+                    className="secondary"
                     onClick={() => {
                       setForm("join");
                       setValue("");

@@ -200,9 +200,11 @@
 .admission-search .field-label {
   flex: 1;
   min-width: 0;
+  margin: 0;
 }
 .admission-search .secondary {
   flex-shrink: 0;
+  padding-block: 0;
 }
 .admission-player-list,
 .admission-owned {

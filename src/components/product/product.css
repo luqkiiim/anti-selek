@@ -1749,6 +1749,7 @@ button.live-settings-switch {
 }
 .chooser-actions > * {
   flex: 1;
+  padding-inline: 10px;
 }
 .chooser .pc-content {
   padding-bottom: 35px;
