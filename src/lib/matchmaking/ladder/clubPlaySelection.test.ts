@@ -304,6 +304,37 @@ describe("Club Play selection", () => {
     expect(getExactPartitionKey(redraw.selection!.selections[0].partition)).toBe(best);
   });
 
+  it("varies the overlap across redraws while keeping each retry stable", () => {
+    const players = roster(Array(12).fill(1000));
+    const clearedPartitionKeys: string[] = [];
+    const draw = () => findBestClubPlayBatchSelection(players, {
+      courtCount: 1, sessionSeed: "redraw", clearedPartitionKeys,
+    }).selection!.selections[0];
+    const overlaps = new Set<number>();
+    let previous = draw();
+    for (let i = 0; i < 16; i++) {
+      clearedPartitionKeys.push(getExactPartitionKey(previous.partition));
+      const next = draw();
+      expect(draw().partition).toEqual(next.partition);
+      overlaps.add(next.ids.filter(id => previous.ids.includes(id)).length);
+      previous = next;
+    }
+    expect(overlaps.size).toBeGreaterThan(1);
+  });
+
+  it("ignores opening redraws for player selection after a game finishes", () => {
+    const players = roster(Array(12).fill(1000));
+    const draw = (clearedPartitionKeys: string[], history: SocialHistoryMatch[] = []) =>
+      findBestClubPlayBatchSelection(players, {
+        courtCount: 1, sessionSeed: "redraw", clearedPartitionKeys, history,
+      }).selection!.selections[0];
+    const clears = [getExactPartitionKey(draw([]).partition)];
+    const played = draw(clears);
+    const history = [{ ...played.partition, completedAt: new Date(1000) }];
+    for (const player of players) if (played.ids.includes(player.userId)) player.matchesPlayed++;
+    expect(draw(clears, history).ids).toEqual(draw([], history).ids);
+  });
+
   it("keeps the draw independent of past sessions and input order", () => {
     const players = roster(Array(16).fill(1000));
     const choose = (seed: string, entries = players) => findBestClubPlayBatchSelection(entries,

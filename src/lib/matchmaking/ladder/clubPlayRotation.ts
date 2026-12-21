@@ -44,11 +44,17 @@ function openingDraw(players: MatchmakerLadderPlayer[], seed: string | number, f
 export function buildClubPlayRotation(
   players: MatchmakerLadderPlayer[], roster: MatchmakerLadderPlayer[], history: readonly SocialHistoryMatch[],
   skill: ReturnType<typeof buildClubPlayCompatibilityScorer>, seed: string | number,
+  clearedCourtCount = 0,
 ) {
   const starts = [...history].sort((a, b) =>
     (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0) ||
     (a.clubPlayOrder ?? 0) - (b.clubPlayOrder ?? 0) || (a.id ?? "").localeCompare(b.id ?? ""));
-  const positions = openingDraw(players, seed, starts[0]?.createdAt?.getTime() ?? Infinity);
+  // Only the number of cleared courts advances the opening shuffle. The players
+  // on those courts have the same chance as anyone else on the next draw.
+  const redraw = clearedCourtCount > 0 && !starts.some(match => match.completedAt) &&
+    players.every(player => player.matchesPlayed === 0);
+  const drawSeed = redraw ? `redraw:${clearedCourtCount}:${seed}` : seed;
+  const positions = openingDraw(players, drawSeed, starts[0]?.createdAt?.getTime() ?? Infinity);
   const byId = new Map(players.map((p) => [p.userId, p]));
   const turns = new Map<string, Turn>();
   const seen = new Set<string>();

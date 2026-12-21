@@ -68,7 +68,8 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
   const teamRating = ([a, b]: [string, string]) => (ratings.get(a)! + ratings.get(b)!) / 2;
   const roster = players.filter((p) => !p.isPaused && (!mixed || side(p.userId)));
   if (!Number.isInteger(courtCount) || courtCount < 1 || roster.some((p) => !Number.isFinite(p.strength))) return empty();
-  const rotation = buildClubPlayRotation(players, roster, options.history ?? [], skill, options.sessionSeed ?? 0);
+  const rotation = buildClubPlayRotation(players, roster, options.history ?? [], skill,
+    options.sessionSeed ?? 0, options.clearedPartitionKeys?.length);
   // Never-cleared splits come first, then the least recently cleared.
   const cleared = new Map(options.clearedPartitionKeys?.map((key, i) => [key, i + 1]));
   const lastClear = (split: LadderDoublesPartition) => cleared.size ? cleared.get(getExactPartitionKey(split)) ?? 0 : 0;

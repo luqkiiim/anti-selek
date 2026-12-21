@@ -27,7 +27,8 @@ You can enter scores quickly to test the rotation. Keep the order of finishes, c
 
 - A late arrival begins with zero waiting turns at check-in. The app uses the session's existing median-based adjustment so missed games do not create a catch-up streak. This adjustment changes selection priority only. Actual games played stay unchanged.
 - Pausing freezes waiting turns. Someone who has waited through three games returns with three turns, however many games finish during the break. Each further break works the same way. Finishing their own game resets the count. If other games finish while they are away, the rotation baseline still adjusts to prevent a catch-up streak.
-- Clearing an automatic match advances the draw for those four players. When the best splits tie, Club Play tries unused splits first, then the least recently cleared split. Clearing a match does not earn a waiting turn or count as a game.
+- Before the first game finishes, clearing automatic matches triggers a fresh draw from all eligible players. The number of returning players can vary. Being chosen in a cleared match gives no advantage or penalty in the player draw. Balance limits and Mixed pairing rules still apply.
+- When team splits for the same four players tie, Club Play tries unused splits first, then the least recently cleared split. Clearing a match does not earn a waiting turn or count as a game.
 - The selector reconstructs priority from started matches in this session, using the current active roster and each player's latest entry time. Canceled games, pending lineups and queue reservations do not count as starts. Next up retains the displayed teams unless a host changes them or a player becomes unavailable.
 - A player who is alone on one side cannot form a legal Mixed court. Open can include that player. A side with only two players needs mixed games to get turns.
 

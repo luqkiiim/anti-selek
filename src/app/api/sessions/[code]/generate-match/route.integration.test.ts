@@ -536,8 +536,9 @@ describe("doubles match selection", () => {
 });
 
 describe("Club Play assignments", () => {
-  async function setup(played: number[], mode = SessionMode.MEXICANO, poolsEnabled = false) {
-    const prefix = `club-play-${randomUUID().slice(0, 8)}`;
+  async function setup(
+    played: number[], mode = SessionMode.MEXICANO, poolsEnabled = false, prefix = `club-play-${randomUUID().slice(0, 8)}`,
+  ) {
     const { clubId } = await createClubAdmin(prefix);
     const keys = played.map((_count, index) => `p${index}`);
     const playerIds = keys.map((key) => `${prefix}-${key}`);
@@ -582,6 +583,36 @@ describe("Club Play assignments", () => {
     }
     expect(new Set(partners.slice(0, 3)).size).toBe(3);
     expect(partners[3]).not.toBe(partners[2]);
+    expect(await prisma.sessionPlayer.count({ where: { sessionId, matchesPlayed: { gt: 0 } } })).toBe(0);
+  });
+
+  it("redraws three courts from all 23 players after Clear all courts", async () => {
+    // Fix the session ID so this example has reproducible overlap.
+    const { sessionId, code, courtIds } = await setup(Array(23).fill(0), SessionMode.MEXICANO, false, "redraw-23");
+    await prisma.session.update({ where: { id: sessionId }, data: { autoQueueEnabled: true } });
+    const { POST: clearAll } = await import("../courts/clear/route");
+    async function draw() {
+      const response = await postGenerateMatch(code, { courtIds });
+      expect(response.status).toBe(200);
+      const matches = await prisma.match.findMany({ where: { sessionId } });
+      expect(matches).toHaveLength(3);
+      const ids = matches.flatMap(getSelectedIds);
+      expect(new Set(ids).size).toBe(12);
+      return { matches, ids };
+    }
+    const first = await draw();
+    const courts = first.matches.map(({ courtId, id, scoreRevision }) => ({ courtId, matchId: id, scoreRevision }));
+    const nextUp = getClearCourtsNextUp(await prisma.queuedMatch.findUnique({ where: { sessionId } }));
+    const cleared = await clearAll(new Request(`http://localhost/api/sessions/${code}/courts/clear`, {
+      method: "POST", body: JSON.stringify({ courts, nextUp }),
+    }), { params: Promise.resolve({ code }) });
+    expect(cleared.status).toBe(200);
+    expect(await prisma.match.count({ where: { sessionId } })).toBe(0);
+    expect(await prisma.queuedMatch.count({ where: { sessionId } })).toBe(0);
+    const second = await draw();
+    const newcomers = second.ids.filter(id => !first.ids.includes(id));
+    expect(newcomers.length).toBeGreaterThan(0);
+    expect(newcomers.length).toBeLessThan(11);
     expect(await prisma.sessionPlayer.count({ where: { sessionId, matchesPlayed: { gt: 0 } } })).toBe(0);
   });
 
