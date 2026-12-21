@@ -127,7 +127,11 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
         [...locked].filter((id) => !ids.includes(id)))) continue;
       const projectedStarts = 1 + Math.max(...quartet.map((p) => p.effectiveMatchCount));
       let fit: Candidate<Player>["skill"] | undefined;
-      for (const partition of getDoublesPartitions(ids)) {
+      // All splits put ids[0] first. Try their partners in session draw order
+      // so both searches keep a seeded choice when the best scores tie.
+      const partitions = getDoublesPartitions(ids).sort((left, right) =>
+        rotation.drawPosition(left.team1[1]) - rotation.drawPosition(right.team1[1]));
+      for (const partition of partitions) {
         if (mixed && !hasLegalEffectiveMixedSides(partition, side)) continue;
         if (options.excludedPartitionKey || options.requiredPartitionKey) {
           const key = getExactPartitionKey(partition);
@@ -176,10 +180,11 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
       const { partition, ids, skill: { fit, matchType, loads, courtCost } } = candidate;
       let score = Math.min(MAX_SKILL_COST, 1.5 * fit) + balanceCost(candidate.gap) + courtCost;
       if (rotation.seen.has(getExactPartitionKey(partition))) score += 2;
-      for (const team of [partition.team1, partition.team2]) {
-        for (const [k, id] of team.entries()) {
-          score += priority.get(id)! + rotation.variety(id, team[k ^ 1], ids, matchType, loads[ids.indexOf(id)]);
-        }
+      // Sum in roster order so rounding cannot break a tie between splits.
+      for (const [k, id] of ids.entries()) {
+        const team = partition.team1.includes(id) ? partition.team1 : partition.team2;
+        const partner = team[0] === id ? team[1] : team[0];
+        score += priority.get(id)! + rotation.variety(id, partner, ids, matchType, loads[k]);
       }
       if (candidate.projectedStarts <= maxStarts && score < lowest) { best = candidate; lowest = score; }
       if (joint) {

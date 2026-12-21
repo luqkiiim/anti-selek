@@ -117,6 +117,7 @@ export function buildClubPlayRotation(
 
   return {
     turn, seen, priority, variety,
+    drawPosition: (id: string) => positions.get(id)!,
     totalStarts: () => total(roster),
     reserve(ids: string[]) {
       accrue(roster);

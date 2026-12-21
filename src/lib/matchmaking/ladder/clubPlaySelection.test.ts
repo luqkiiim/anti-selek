@@ -278,6 +278,29 @@ describe("Club Play selection", () => {
     }
   });
 
+  it("draws all three opening partnerships across sessions for four equal players", () => {
+    const players = roster(Array(4).fill(1000));
+    const draw = (sessionSeed: string, entries = players) => getExactPartitionKey(
+      findBestClubPlayBatchSelection(entries, { courtCount: 1, sessionSeed }).selection!.selections[0].partition,
+    );
+    const openings = Array.from({ length: 48 }, (_, i) => draw(`session-${i}`));
+    expect(new Set(openings).size).toBe(3);
+    expect(draw("session-0", [...players].reverse())).toBe(openings[0]);
+  });
+
+  it("draws only legal mixed pairings and always prefers a better balance", () => {
+    const players = roster([1000, 1000, 1000, 1000]);
+    players[2].gender = players[3].gender = PlayerGender.FEMALE;
+    const openings = () => new Set(Array.from({ length: 24 }, (_, sessionSeed) => getExactPartitionKey(
+      findBestClubPlayBatchSelection(players, { courtCount: 1, sessionSeed }).selection!.selections[0].partition,
+    )));
+    expect(openings()).toEqual(new Set(["p0|p2||p1|p3", "p0|p3||p1|p2"]));
+
+    // Both splits remain within the allowed gap, but only one balances exactly.
+    players[0].strength = players[2].strength = 1001;
+    expect(openings()).toEqual(new Set(["p0|p3||p1|p2"]));
+  });
+
   it("keeps the draw independent of past sessions and input order", () => {
     const players = roster(Array(16).fill(1000));
     const choose = (seed: string, entries = players) => findBestClubPlayBatchSelection(entries,
