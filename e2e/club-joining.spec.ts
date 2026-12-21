@@ -63,6 +63,7 @@ for (const variant of variants) {
     expect(cookie?.sameSite).toBe("Lax");
     await page.reload();
     await page.getByRole("button", { name: "Join a club", exact: true }).click();
+    await dialog.getByText("Have an invite link or club ID?").click();
     await dialog.getByLabel("Invite link or club ID").fill(clubId);
     await dialog.getByRole("button", { name: "Find club", exact: true }).click();
     await expect(dialog.getByText("Have you played with this club before?")).toBeVisible();
@@ -72,19 +73,22 @@ for (const variant of variants) {
     const backBox = await back.boundingBox(); expect(backBox?.height).toBeGreaterThanOrEqual(44);
     const search = dialog.getByLabel("Search by name");
     const selected = dialog.getByRole("status", { name: "Selected player" });
+    await search.fill("Roster 20");
+    await expect(dialog.locator(".admission-player-choice")).toHaveCount(1);
     await dialog.getByRole("button", { name: /Roster 20/ }).click();
     await expect(selected).toContainText("Roster 20");
     await expect(selected).toBeInViewport();
     await expect(search).toHaveCount(0);
     await expect(dialog.getByText("This is me")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Change player" }).click();
-    await expect(search).toBeVisible();
+    await expect(search).toHaveValue("Roster 20");
+    await search.fill(`Returning ${variant}`);
     await expect(dialog.getByRole("button", { name: "Send request" })).toHaveCount(0);
     await dialog.getByRole("button", { name: new RegExp(`Returning ${variant}`) }).click();
     await expect(selected).toContainText(`Returning ${variant}`);
     await expect(search).toHaveCount(0);
     const footer = dialog.locator(".sheet-footer"); const send = footer.getByRole("button", { name: "Send request", exact: true });
-    await expect(footer).toContainText(`Returning ${variant}`);
+    await expect(footer).not.toContainText(`Returning ${variant}`);
     await expect(send).toBeVisible();
     const initialFooterBox = await send.boundingBox();
     expect(initialFooterBox!.y + initialFooterBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
@@ -111,6 +115,7 @@ for (const variant of variants) {
     await test.info().attach(`${variant}-note-focused-footer`, { path: noteScreenshot, contentType: "image/png" });
     await dialog.getByRole("button", { name: "Send request", exact: true }).click();
     await expect(dialog.getByText("Waiting for admin approval")).toBeVisible();
+    await expect(dialog.locator(".admission-pending")).toContainText(`Returning ${variant}`);
     const prisma = db();
     let requestId: string;
     let revision: number;
@@ -145,6 +150,7 @@ test("old and new protected invite links require a code and unprotected clubs go
     await expect(dialog.getByText("Have you played with this club before?")).toHaveCount(0);
   }
   await dialog.getByRole("button", { name: "Find a different club" }).click();
+  await dialog.getByText("Have an invite link or club ID?").click();
   await dialog.getByLabel("Invite link or club ID").fill(openClubId);
   await dialog.getByRole("button", { name: "Find club", exact: true }).click();
   await expect(dialog.getByText("Have you played with this club before?")).toBeVisible();
@@ -161,7 +167,7 @@ test("signed-out preview crawlers only see names for clubs accepting requests", 
   await Promise.all(previews.map(async ([id, title]) => {
     const response = await request.get(`/join/${id}`, { headers: { "User-Agent": "WhatsApp" } });
     expect(response.ok()).toBe(true);
-    const head = (await response.text()).match(/<head>(.*?)<\/head>/s)?.[1];
+    const head = (await response.text()).match(/<head>([\s\S]*?)<\/head>/)?.[1];
     expect(head).toContain(`property="og:title" content="${title}"`);
     expect(head).toContain(`property="og:image" content="${e2eBaseURL}/apple-icon.png"`);
     expect(head).toContain('name="robots" content="noindex, nofollow"');
@@ -189,6 +195,7 @@ test("a new profile confirms account details and stays unallocated until approva
     expect(await prisma.clubAccess.count({ where: { clubId: openClubId, userId: "account-joining-new" } })).toBe(0);
   } finally { await prisma.$disconnect(); }
   await dialog.getByRole("button", { name: "Cancel request" }).click();
+  await dialog.getByRole("button", { name: "Yes, cancel request" }).click();
   await expect(dialog.getByText("Have you played with this club before?")).toBeVisible();
   await dialog.getByRole("button", { name: "I’m new to this club" }).click();
   await dialog.getByRole("button", { name: "Send request", exact: true }).click();
@@ -230,7 +237,7 @@ test("a legacy account completes missing details and returns to its club confirm
   await account.getByLabel("Account gender", { exact: true }).selectOption("FEMALE");
   await account.getByRole("button", { name: "Save changes", exact: true }).click();
   await page.getByRole("dialog", { name: "Confirm account changes" }).getByRole("button", { name: "Confirm changes" }).click();
-  await expect(dialog.getByRole("heading", { name: "Request a new Player profile", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "New player profile", exact: true })).toBeVisible();
   await expect(dialog.locator(".admission-account-summary")).toContainText("Joining legacy");
   await expect(dialog.locator(".admission-account-summary")).toContainText("Female");
   await expect(dialog.getByRole("button", { name: "Send request", exact: true })).toBeEnabled();
@@ -299,6 +306,7 @@ test("a copied invite keeps its context through signup and the player can reopen
     await newPlayer.click();
     await expect(note).toHaveValue("Intended only for the first club");
     await dialog.getByRole("button", { name: "Find a different club" }).click();
+    await dialog.getByText("Have an invite link or club ID?").click();
     await dialog.getByLabel("Invite link or club ID").fill(protectedMessage);
     await dialog.getByRole("button", { name: "Find club", exact: true }).click();
     await dialog.getByLabel("Club join code", { exact: true }).fill(joinCode);
@@ -308,6 +316,7 @@ test("a copied invite keeps its context through signup and the player can reopen
     await expect(note).toHaveValue("");
     await dialog.getByRole("button", { name: "Send request", exact: true }).click();
     await expect(dialog.getByText("Waiting for admin approval")).toBeVisible();
+    await expect(dialog.locator(".admission-pending")).toContainText("Join Audit Player");
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page).toHaveURL(`${e2eBaseURL}/?chooser=1`);
 

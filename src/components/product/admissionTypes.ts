@@ -17,6 +17,7 @@ export type AdmissionRequest = {
   status: AdmissionStatus;
   revision: number;
   requestedPlayerId: string | null;
+  requestedPlayer?: { id: string; name: string } | null;
   proposedPlayerName: string | null;
   proposedGender: string | null;
   note: string | null;

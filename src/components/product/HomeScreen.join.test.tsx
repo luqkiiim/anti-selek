@@ -42,8 +42,9 @@ it("opens account settings and returns to the same joining confirmation after re
   await act(async () => button("Save details").click());
   expect(container.querySelector('[aria-label="Your account"]')).toBeNull();
   expect(container.textContent).toContain("Riverside");
-  expect(container.textContent).toContain("Request a new Player profile");
+  expect(container.textContent).toContain("New player profile");
   expect(container.querySelector(".admission-account-summary")?.textContent).toContain("AriFemale");
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
   expect(button("Send request").disabled).toBe(false);
   expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === "/api/clubs/join-requests?clubId=club-1")).toHaveLength(1);
 });

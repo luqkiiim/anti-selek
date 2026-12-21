@@ -58,6 +58,7 @@ for (const layout of ["desktop", "mobile"] as const) {
       await expect(page.getByRole("button", { name: "Account", exact: true }).locator("img")).toHaveCount(0);
       await page.getByRole("button", { name: "Join a club", exact: true }).click();
       const join = page.getByRole("dialog", { name: "Join a club" });
+      await join.getByText("Have an invite link or club ID?").click();
       await join.getByLabel("Invite link or club ID").fill(f.clubId);
       await join.getByRole("button", { name: "Find club", exact: true }).click();
       await join.getByRole("button", { name: "Yes, find my profile", exact: true }).click();

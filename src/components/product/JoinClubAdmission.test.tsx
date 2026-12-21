@@ -56,6 +56,7 @@ describe("JoinClubAdmission", () => {
   let submitted: Record<string, unknown> | null;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -84,10 +85,21 @@ describe("JoinClubAdmission", () => {
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   async function openSheet() {
     await act(async () => root.render(<JoinClubAdmission open initialValue="club-1" accountName="Ari" accountGender="FEMALE" onClose={() => {}} onOpenClub={() => {}} />));
+  }
+
+  async function finishSearch() {
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+  }
+
+  async function startNewProfile() {
+    discovery = makeDiscovery({ players: [] });
+    await act(async () => button(container, "I’m new to this club").click());
+    await finishSearch();
   }
 
   it("submits a played-before claim against the selected Player ID", async () => {
@@ -102,7 +114,7 @@ describe("JoinClubAdmission", () => {
 
   it("asks an admin to create a new Player only after approval", async () => {
     await openSheet();
-    await act(async () => button(container, "I’m new to this club").click());
+    await startNewProfile();
     await act(async () => button(container, "Send request").click());
     expect(submitted).toMatchObject({ kind: "NEW_PLAYER" });
     expect(submitted).not.toHaveProperty("proposedPlayerName");
@@ -142,7 +154,7 @@ describe("JoinClubAdmission", () => {
   });
 
   function input(label: string) {
-    const found = Array.from(container.querySelectorAll("label")).find(item => item.textContent?.includes(label))?.querySelector("input");
+    const found = Array.from(container.querySelectorAll("label")).find(item => item.textContent?.includes(label))?.control as HTMLInputElement | null;
     if (!found) throw new Error(`Input not found: ${label}`);
     return found;
   }
@@ -158,7 +170,7 @@ describe("JoinClubAdmission", () => {
   it("requires the club join code before the played-before question, including ordinary invite links", async () => {
     discovery = makeDiscovery({ requiresJoinCode: true, players: [], club: { ...makeDiscovery().club, isPasswordProtected: true } });
     await act(async () => root.render(<JoinClubAdmission open initialValue="https://example.test/?join=club-1" accountName="Ari" accountGender="FEMALE" onClose={() => {}} onOpenClub={() => {}} />));
-    expect(container.textContent).toContain("Enter the club join code");
+    expect(container.textContent).toContain("Club join code");
     expect(container.textContent).not.toContain("Have you played with this club before?");
     expect(button(container, "Continue").disabled).toBe(true);
     await type("Club join code", "private-code");
@@ -181,11 +193,11 @@ describe("JoinClubAdmission", () => {
 
   it("returns to the code prompt when a verified entry expires during submission", async () => {
     await openSheet();
-    await act(async () => button(container, "I’m new to this club").click());
+    await startNewProfile();
     discovery = makeDiscovery({ requiresJoinCode: true, players: [] });
     vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error: "Enter the current club join code", code: "JOIN_CODE_REQUIRED" }) } as Response);
     await act(async () => button(container, "Send request").click());
-    expect(container.textContent).toContain("Enter the club join code");
+    expect(container.textContent).toContain("Club join code");
     expect(container.textContent).not.toContain("Have you played with this club before?");
   });
 
@@ -201,7 +213,7 @@ describe("JoinClubAdmission", () => {
       discovery = makeDiscovery({ requiresJoinCode: true, players: [], ...scenario });
       await openSheet();
       expect(container.textContent).toContain(scenario.expected);
-      expect(container.textContent).not.toContain("Enter the club join code");
+      expect(container.textContent).not.toContain("Club join code");
       expect(container.textContent).not.toContain("Have you played with this club before?");
     }
   });
@@ -218,19 +230,38 @@ describe("JoinClubAdmission", () => {
     discovery = makeDiscovery({ requests: [makeRequest()] });
     await openSheet();
     vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => makeRequest({ status: "CANCELLED" }) } as Response);
+    const calls = vi.mocked(fetch).mock.calls.length;
     await act(async () => button(container, "Cancel request").click());
+    await act(async () => button(container, "Keep request").click());
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+    await act(async () => button(container, "Cancel request").click());
+    await act(async () => button(container, "Yes, cancel request").click());
+    expect(fetch).toHaveBeenLastCalledWith("/api/clubs/club-1/join-requests/request-1", expect.objectContaining({ method: "PATCH" }));
     expect(container.textContent).toContain("Have you played with this club before?");
   });
 
-  it("advises about matching unclaimed profiles without blocking a new-player request", async () => {
+  it("requires checking matching profiles before requesting a new player", async () => {
     await openSheet();
     await act(async () => button(container, "I’m new to this club").click());
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 330)); });
-    expect(container.textContent).toContain("Could one of these profiles be yours?");
+    await finishSearch();
+    expect(container.textContent).toContain("Is this you?");
+    expect(container.textContent).not.toContain("Send request");
     expect(container.textContent).toContain("1080 rating · 12 matches");
     expect(container.textContent).toContain("last played");
+    await act(async () => button(container, "This isn’t me").click());
+    expect(container.textContent).not.toContain("Ari Tan");
     await act(async () => button(container, "Send request").click());
     expect(submitted).toMatchObject({ kind: "NEW_PLAYER" });
+  });
+
+  it("connects a suggested player instead of sending a new profile request", async () => {
+    await openSheet();
+    await act(async () => button(container, "I’m new to this club").click());
+    expect(button(container, "Send request").disabled).toBe(true);
+    await finishSearch();
+    await act(async () => button(container, "Ari Tan").click());
+    await act(async () => button(container, "Send request").click());
+    expect(submitted).toMatchObject({ kind: "EXISTING_PLAYER", requestedPlayerId: "player-1" });
   });
 
   it("debounces partial club-name searches, aborts obsolete queries, and ignores stale responses", async () => {
@@ -276,6 +307,9 @@ describe("JoinClubAdmission", () => {
     await openSheet();
     await act(async () => button(container, "Yes, find my profile").click());
     await type("Search by name", "Ari");
+    expect(container.textContent).not.toContain("Ari Tan");
+    expect(container.textContent).not.toContain("No unclaimed");
+    await finishSearch();
     await act(async () => button(container, "Ari Tan").click());
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Ari Tan");
     expect(container.querySelector('input[placeholder="Player name"]')).toBeNull();
@@ -285,6 +319,7 @@ describe("JoinClubAdmission", () => {
     await act(async () => button(container, "Change player").click());
     expect(container.querySelector(".sheet-footer")).toBeNull();
     expect(container.querySelector<HTMLInputElement>('input[placeholder="Player name"]')?.value).toBe("Ari");
+    await finishSearch();
     await act(async () => button(container, "Ari Lee").click());
     await act(async () => button(container, "Send request").click());
     expect(submitted).toMatchObject({ kind: "EXISTING_PLAYER", requestedPlayerId: "player-2" });
@@ -327,15 +362,16 @@ describe("JoinClubAdmission", () => {
       expect(container.textContent).toContain("New Person");
       await act(async () => resolveOld({ ok: true, json: async () => makeDiscovery({ players: [{ id: "old", name: "Old Person" }] }) } as Response));
       expect(container.textContent).not.toContain("Old Person");
-      expect(container.querySelector(".admission-account-summary")?.textContent).toContain("New");
+      expect(container.textContent).not.toContain("Send request");
     } finally { vi.useRealTimers(); }
   });
 
-  it("shows the selected profile and Send request in the footer immediately", async () => {
+  it("shows the selected profile once with a separate submit button", async () => {
     await openSheet(); await act(async () => button(container, "Yes, find my profile").click());
     expect(container.querySelector(".sheet-footer")).toBeNull();
     await act(async () => button(container, "Ari Tan").click());
-    expect(container.querySelector(".sheet-footer")?.textContent).toContain("Ari Tan");
+    expect(container.querySelector(".sheet-content [aria-label='Selected player']")?.textContent).toContain("Ari Tan");
+    expect(container.querySelector(".sheet-footer")?.textContent).toBe("Send request");
     expect(container.querySelector(".sheet-content .primary")).toBeNull();
     await act(async () => button(container, "Back").click());
     expect(container.querySelector(".sheet-footer")).toBeNull();
@@ -353,6 +389,7 @@ describe("JoinClubAdmission", () => {
   it("distinguishes loading account details from an incomplete legacy profile and preserves the new mode on return", async () => {
     const complete = vi.fn();
     const render = (open: boolean, ready: boolean, gender: string) => root.render(<JoinClubAdmission open={open} initialValue="club-1" accountName="Ari" accountGender={gender} accountReady={ready} onCompleteAccountDetails={complete} onClose={() => {}} onOpenClub={() => {}} />);
+    discovery = makeDiscovery({ players: [] });
     await act(async () => render(true, false, ""));
     await act(async () => button(container, "I’m new to this club").click());
     expect(container.textContent).toContain("Loading your account details");
@@ -363,9 +400,11 @@ describe("JoinClubAdmission", () => {
     const calls = vi.mocked(fetch).mock.calls.length;
     await act(async () => render(false, true, "UNSPECIFIED"));
     await act(async () => render(true, true, "FEMALE"));
-    expect(container.textContent).toContain("Request a new Player profile");
+    expect(container.textContent).toContain("New player profile");
+    expect(button(container, "Send request").disabled).toBe(true);
+    await finishSearch();
     expect(button(container, "Send request").disabled).toBe(false);
-    expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls + 1);
   });
 
   it("puts submission errors beside the CTA and retries the same logical request with one key", async () => {
@@ -381,7 +420,7 @@ describe("JoinClubAdmission", () => {
   });
 
   it("handles the server account-incomplete error through account completion", async () => {
-    await openSheet(); await act(async () => button(container, "I’m new to this club").click());
+    await openSheet(); await startNewProfile();
     vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: "Complete account details", code: "ACCOUNT_PROFILE_INCOMPLETE" }) } as Response);
     await act(async () => button(container, "Send request").click());
     expect(container.textContent).toContain("Complete your account details"); expect(button(container, "Complete account details")).toBeDefined();
@@ -392,21 +431,22 @@ describe("JoinClubAdmission", () => {
     const render = (open: boolean, gender: string) => root.render(<JoinClubAdmission open={open} initialValue="club-1" accountName="Ari" accountGender={gender} accountReady onCompleteAccountDetails={complete} onClose={() => {}} onOpenClub={() => {}} />);
     await act(async () => render(true, "UNSPECIFIED"));
     await act(async () => button(container, "Yes, find my profile").click()); await act(async () => button(container, "Ari Tan").click());
-    expect(container.querySelector(".sheet-footer")?.textContent).toContain("Ari Tan");
+    expect(container.querySelector(".sheet-content [aria-label='Selected player']")?.textContent).toContain("Ari Tan");
     expect(Array.from(container.querySelectorAll("button")).some(item => item.textContent === "Send request")).toBe(false);
     await act(async () => button(container, "Complete account details").click()); expect(complete).toHaveBeenCalledOnce();
     await act(async () => render(false, "UNSPECIFIED")); await act(async () => render(true, "FEMALE"));
-    expect(container.querySelector(".sheet-footer")?.textContent).toContain("Ari Tan");
+    expect(container.querySelector(".sheet-content [aria-label='Selected player']")?.textContent).toContain("Ari Tan");
     await act(async () => button(container, "Send request").click());
     expect(submitted).toMatchObject({ kind: "EXISTING_PLAYER", requestedPlayerId: "player-1" });
   });
 
   it("keeps the retry key after saved account details change because the POST body stays the same", async () => {
     const uuid = vi.fn(() => "stable-key"); vi.stubGlobal("crypto", { randomUUID: uuid });
-    await openSheet(); await act(async () => button(container, "I’m new to this club").click());
+    await openSheet(); await startNewProfile();
     vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: "Retry this request" }) } as Response);
     await act(async () => button(container, "Send request").click());
     await act(async () => root.render(<JoinClubAdmission open initialValue="club-1" accountName="Updated Ari" accountGender="MALE" accountReady onClose={() => {}} onOpenClub={() => {}} />));
+    await finishSearch();
     await act(async () => button(container, "Send request").click());
     expect(submitted?.idempotencyKey).toBe("stable-key"); expect(uuid).toHaveBeenCalledOnce();
     expect(submitted).not.toHaveProperty("proposedPlayerName"); expect(submitted).not.toHaveProperty("proposedGender");

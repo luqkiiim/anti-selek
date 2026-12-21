@@ -84,7 +84,7 @@ test("a request stays pending before review and the claimed Player keeps match h
   await expect(joinDialog.getByRole("status", { name: "Selected player" })).toContainText(/1\s+match(?:es)?/);
   await joinDialog.getByRole("button", { name: "Send request", exact: true }).click();
   await expect(joinDialog.getByText("Waiting for admin approval")).toBeVisible();
-  await expect(joinDialog.getByText(/An admin will review your request/)).toBeVisible();
+  await expect(joinDialog.locator(".admission-pending")).toContainText("Claim Candidate");
 
   const pendingAccount = await page.evaluate(async () => {
     const response = await fetch("/api/user/me");
@@ -102,6 +102,9 @@ test("a request stays pending before review and the claimed Player keeps match h
     await adminPage.getByLabel("Password", { exact: true }).fill(adminCredentials.password);
     await adminPage.getByRole("button", { name: "Sign in" }).click();
     await expect(adminPage).toHaveURL(/\/$/);
+    await adminPage.addLocatorHandler(adminPage.getByRole("dialog", { name: "New club achievement" }), async dialog => {
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    });
     await adminPage.getByRole("button", { name: /E2E Claim Club/ }).click();
     await adminPage.getByRole("button", { name: "Manage club" }).click();
     await adminPage.getByRole("tab", { name: /Requests/ }).click();
