@@ -103,7 +103,6 @@ export default function Club({
   const [membersOpen, setMembersOpen] = useState(false);
   const [addingPlayer, setAddingPlayer] = useState(false);
   const [savingPlayer, setSavingPlayer] = useState(false);
-  const [playerNotice, setPlayerNotice] = useState("");
   const memberStack = onRoute ? route.searchParams.getAll("member") : localMemberStack;
   const [localPage, setPage] = useState<string>(globalView ? "club" : initialPage),
     [sessionCode, setSessionCode] = useState(""),
@@ -319,10 +318,9 @@ export default function Club({
                   <UpcomingSessions featured sessions={upcoming.slice(0, 1)} clubId={club.id} busy={action.busy} onReview={canAdmin ? (code, status) => void action.run(() => api(`/api/sessions/${encodeURIComponent(code)}/collab`, "PATCH", { status })) : undefined} canManage={!!canManage} onOpen={openSession} />
                 ) : canManage ? <div className="club-start-session first-session-actions">
                   <button className="primary" onClick={() => go("setup")}><Plus size={18} aria-hidden="true" />New session</button>
-                  {canAdmin && !(data.clubPulse?.metrics.completedTournaments ?? completedSessions.length) && data.clubMembers.length < 4 && <button className="secondary" onClick={() => setAddingPlayer(true)}>Add your players</button>}
+                  {canAdmin && !(data.clubPulse?.metrics.completedTournaments ?? completedSessions.length) && <button className="secondary" onClick={() => setAddingPlayer(true)}>Add your players</button>}
                 </div> : <button className="primary" onClick={() => go("sessions")}>View sessions<CaretRight size={19} aria-hidden="true" /></button>}
                 {live.length + upcoming.length > 1 && <button className="text-button club-view-sessions" onClick={() => go("sessions")}>View all sessions<CaretRight size={16} aria-hidden="true" /></button>}
-                {playerNotice && <p role="status">{playerNotice}</p>}
               </div>
               {recent && <SessionUpdate session={recent} onOpen={() => { setRecap(recent); if (onRoute) onRoute(changeAppQuery(clubHref(club.id, "recap", readOnly), { session: recent.code })); else go("recap"); }} />}
               <HomeScreenInstall placement="banner" />
@@ -477,10 +475,8 @@ export default function Club({
         <MainNav active={page} onNavigate={navigateMainPage} readOnly={readOnly} />
       )}
       {data && <ClubMembersSheet members={data.clubMembers} onAdd={canAdmin ? () => { setMembersOpen(false); setAddingPlayer(true); } : undefined} open={membersOpen} onClose={() => setMembersOpen(false)} />}
-      {canAdmin && <Sheet open={addingPlayer} title="Add players" busy={savingPlayer} onClose={() => setAddingPlayer(false)}>
-        <NewSessionPlayerForm clubs={[{ id: club.id, name: data?.club.name ?? club.name, canSave: true }]} mode="club" onBusyChange={setSavingPlayer} onCancel={() => setAddingPlayer(false)} onSaved={member => {
-          savedPlayer(member); setPlayerNotice(`${member.name} is saved to the club.`); setAddingPlayer(false);
-        }} />
+      {canAdmin && <Sheet open={addingPlayer} title="Add players" fitVisualViewport busy={savingPlayer} onClose={() => setAddingPlayer(false)}>
+        <NewSessionPlayerForm clubs={[{ id: club.id, name: data?.club.name ?? club.name, canSave: true }]} mode="club" onBusyChange={setSavingPlayer} onCancel={() => setAddingPlayer(false)} onSaved={savedPlayer} />
       </Sheet>}
       {memberOverlay}
     </div>
