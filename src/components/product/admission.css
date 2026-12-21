@@ -1,4 +1,4 @@
-.product-sheet .sheet-panel:has(.admission-club-heading, .admission-club-search) {
+.product-sheet .sheet-panel:has(.admission-club-heading, .admission-club-search, .create-club-form) {
   --sheet-panel-max-height: min(92dvh, 800px);
 }
 .product-sheet fieldset:has(> .admission-club-heading, > .admission-club-search) {
@@ -397,10 +397,17 @@
   height: 100%;
   object-fit: cover;
 }
+.create-club-form .toggle-row {
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 14px;
+}
+.create-club-name,
 .admission-code-field {
   display: grid;
   gap: 6px;
 }
+.create-club-name .field-label,
 .admission-code-field .field-label {
   margin: 0;
 }
@@ -410,6 +417,7 @@
 .admission-code-input input {
   padding-right: 50px;
 }
+.create-club-name input[aria-invalid="true"],
 .admission-code-input input[aria-invalid="true"] {
   border-color: #b42340;
 }
@@ -420,6 +428,7 @@
   transform: translateY(-50%);
   color: #6930c3;
 }
+.create-club-name [role="alert"],
 .admission-code-field [role="alert"] {
   color: #a32946;
   font-size: 14px;
@@ -451,7 +460,7 @@
 .admission-choice:focus-visible,
 .admission-club-result:focus-visible,
 .admission-club-search input:focus-visible,
-.admission-entry-code input:focus-visible {
+.admission-form input:focus-visible {
   outline: 3px solid #aa83ed;
   outline-offset: 2px;
 }

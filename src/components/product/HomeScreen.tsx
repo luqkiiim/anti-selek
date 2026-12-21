@@ -11,9 +11,9 @@ import {
   CaretRight,
 } from "@phosphor-icons/react";
 import type { DashboardClub } from "@/components/dashboard/dashboardTypes";
-import { validateCreateClubInput } from "@/components/dashboard/clubFormValidation";
-import { api, useResource, useAction } from "./api";
-import { Avatar, Sheet, ErrorText } from "./Primitives";
+import { CreateClubSheet } from "./CreateClubSheet";
+import { useResource } from "./api";
+import { Avatar, ErrorText } from "./Primitives";
 import { useClubDataStore } from "@/components/app/ClubDataProvider";
 import { ClubHeader } from "@/components/app/ClubHeader";
 import type { ClubIdentity } from "@/components/app/clubReadStore";
@@ -53,10 +53,8 @@ export default function HomeScreen({ inviteClubId }: { inviteClubId?: string }) 
     [form, setForm] = useState(""),
     [value, setValue] = useState("");
   const [browseOpen, setBrowseOpen] = useState(false);
-  const [clubPassword, setClubPassword] = useState("");
   const [selectionResolved, setSelectionResolved] = useState(false);
   const [joinAccountOpen, setJoinAccountOpen] = useState(false);
-  const action = useAction(clubs.refresh);
   const showRequests = selectionResolved && !selected && status === "authenticated" && !!userId && !auth?.user?.isQuickAccess;
   const { data: requestSummary, refresh: refreshRequests } = useResource<{ joinRequests: ClubJoinRequestListItem[] }>(
     showRequests ? "/api/clubs/join-requests?view=summary" : null,
@@ -249,12 +247,7 @@ export default function HomeScreen({ inviteClubId }: { inviteClubId?: string }) 
                 <div className="chooser-actions">
                   <button
                     className="secondary"
-                    onClick={() => {
-                      setForm("create");
-                      setValue("");
-                      setClubPassword("");
-                      action.setError("");
-                    }}
+                    onClick={() => setForm("create")}
                   >
                     <Plus size={19} />
                     Create club
@@ -280,56 +273,14 @@ export default function HomeScreen({ inviteClubId }: { inviteClubId?: string }) 
         if (joinAccountOpen) void account.refresh().catch(() => {}).finally(() => setJoinAccountOpen(false));
         else setForm("");
       }} onSaved={async () => { await account.refresh(); if (joinAccountOpen) setJoinAccountOpen(false); }} />}
-      <Sheet open={!!form && form !== "account" && form !== "join"}
-          title="Create club"
-          busy={action.busy}
-          onClose={() => { setForm(""); setClubPassword(""); }}
-        >
-          <ErrorText error={action.error} />
-            <>
-              <label className="field-label">
-                Club name
-                <input
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  placeholder="Your club name"
-                  autoComplete="organization"
-                />
-              </label>
-              <label className="field-label">
-                Password (optional)
-                <input
-                  type="password"
-                  value={clubPassword}
-                  onChange={(e) => setClubPassword(e.target.value)}
-                  minLength={4}
-                  maxLength={100}
-                  autoComplete="new-password"
-                  placeholder="At least 4 characters"
-                />
-              </label>
-              <button
-                className="primary"
-                disabled={validateCreateClubInput(value, clubPassword) !== null}
-                onClick={() =>
-                  void action.run(
-                    async () => {
-                      const result = await api<{ id: string }>(
-                        "/api/clubs",
-                        "POST",
-                        { name: value.trim(), allowJoinRequests: true, ...(clubPassword ? { password: clubPassword } : {}) },
-                      );
-                      setClubPassword("");
-                      select(result.id, "club", false, { id: result.id, name: value.trim() });
-                    },
-                    () => setForm(""),
-                  )
-                }
-              >
-                Create club
-              </button>
-            </>
-        </Sheet>
+      {form === "create" && <CreateClubSheet
+        onClose={() => setForm("")}
+        onCreated={club => {
+          select(club.id, "club", false, club);
+          setForm("");
+          void refreshClubs().catch(() => {});
+        }}
+      />}
       {form === "join" && <JoinClubAdmission
         open={!joinAccountOpen}
         accountReady={!!account.data}

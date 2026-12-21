@@ -54,15 +54,23 @@ async function openCreate() {
   await act(async () => Array.from(container.querySelectorAll("button")).find(button => button.textContent?.trim() === "Create club")!.click());
 }
 
-it.each(["", " club-secret "])("creates a club with an optional password %j", async (password) => {
+async function toggleCode() {
+  await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+}
+
+it.each(["", " club-secret "])("creates a club with an optional join code %j", async (password) => {
   await act(async () => root.render(<HomeScreen />));
   await openCreate();
   const dialog = container.querySelector('[aria-label="Create club"]')!;
-  const passwordInput = dialog.querySelector<HTMLInputElement>('input[type="password"]')!;
-  expect(passwordInput.labels?.[0].textContent).toContain("Password (optional)");
-  expect(passwordInput.required).toBe(false);
   await input(dialog.querySelector<HTMLInputElement>('input[autocomplete="organization"]')!, "Riverside");
-  await input(passwordInput, password);
+  expect(dialog.querySelector('input[type="password"]')).toBeNull();
+  if (password) {
+    await toggleCode();
+    expect(createButton().disabled).toBe(true);
+    const code = dialog.querySelector<HTMLInputElement>('input[type="password"]')!;
+    expect(code.labels?.[0].textContent).toBe("Club join code");
+    await input(code, password);
+  }
   expect(createButton().disabled).toBe(false);
   await act(async () => createButton().click());
 
@@ -72,16 +80,61 @@ it.each(["", " club-secret "])("creates a club with an optional password %j", as
   expect(router.push).toHaveBeenCalledWith("/club/created-club?tab=club", { scroll: false });
 });
 
-it("prevents creation with a short password and clears it when reopening the sheet", async () => {
+it("blocks short join codes and clears the code and visibility on toggle or close", async () => {
   await act(async () => root.render(<HomeScreen />));
   await openCreate();
   const dialog = container.querySelector('[aria-label="Create club"]')!;
   await input(dialog.querySelector<HTMLInputElement>('input[autocomplete="organization"]')!, "Riverside");
-  await input(dialog.querySelector<HTMLInputElement>('input[type="password"]')!, "123");
+  await toggleCode();
+  const code = dialog.querySelector<HTMLInputElement>('input[type="password"]')!;
+  await input(code, "123");
+  expect(code.getAttribute("aria-invalid")).toBe("true");
   expect(createButton().disabled).toBe(true);
   await act(async () => createButton().click());
   expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Show code"]')!.click());
+  expect(code.type).toBe("text");
+  await toggleCode();
+  expect(createButton().disabled).toBe(false);
+  await toggleCode();
+  expect(dialog.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe("");
   await act(async () => dialog.querySelector<HTMLButtonElement>("button")!.click());
   await openCreate();
-  expect(container.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe("");
+  expect(container.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+  expect(container.querySelector('input[type="password"]')).toBeNull();
+});
+
+it("keeps a duplicate name error on the name until it is edited", async () => {
+  await act(async () => root.render(<HomeScreen />));
+  await openCreate();
+  const name = container.querySelector<HTMLInputElement>('input[autocomplete="organization"]')!;
+  await input(name, "AB");
+  expect(name.getAttribute("aria-invalid")).toBe("true");
+  expect(createButton().disabled).toBe(true);
+  await input(name, "Riverside");
+  vi.mocked(fetch).mockResolvedValueOnce({
+    ok: false, status: 409, json: async () => ({ field: "clubName", error: "Club name already exists" }),
+  } as Response);
+  await act(async () => createButton().click());
+  expect(document.getElementById(name.getAttribute("aria-describedby")!)?.textContent).toBe("Club name already exists");
+  expect(createButton().disabled).toBe(true);
+  await input(name, "Riverside East");
+  expect(name.getAttribute("aria-invalid")).toBe("false");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(createButton().disabled).toBe(false);
+});
+
+it("shows progress and blocks duplicate submissions while creating", async () => {
+  await act(async () => root.render(<HomeScreen />));
+  await openCreate();
+  await input(container.querySelector<HTMLInputElement>('input[autocomplete="organization"]')!, "Riverside");
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+  await act(async () => createButton().click());
+  expect(createButton().textContent).toBe("Creating…");
+  expect(createButton().disabled).toBe(true);
+  await act(async () => createButton().click());
+  expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+  await act(async () => finish({ ok: true, json: async () => ({ id: "created-club" }) } as Response));
+  expect(router.push).toHaveBeenCalledOnce();
 });

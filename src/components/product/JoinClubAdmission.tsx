@@ -1,8 +1,9 @@
 "use client";
 
 import { DisclosureSummary } from "./DisclosureSummary";
-import { useEffect, useId, useRef, useState } from "react";
-import { CaretLeft, CheckCircle, Eye, EyeSlash } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
+import { ClubCodeField } from "./ClubCodeField";
+import { CaretLeft, CheckCircle } from "@phosphor-icons/react";
 import { parseClubInviteInput } from "@/lib/clubInvite";
 import { Avatar, ErrorText, Sheet } from "./Primitives";
 import { api, ApiError } from "./api";
@@ -373,7 +374,6 @@ function ClubCodeForm({ busy, error, onEdit, onSubmit }: {
 }) {
   const [code, setCode] = useState("");
   const [visible, setVisible] = useState(false);
-  const id = useId();
   return <form className="admission-form admission-entry-code" onSubmit={event => {
     event.preventDefault();
     if (!code || busy) return;
@@ -381,20 +381,8 @@ function ClubCodeForm({ busy, error, onEdit, onSubmit }: {
     setCode("");
     onSubmit(code);
   }}>
-    <div className="admission-code-field">
-      <label className="field-label" htmlFor={id}>Club join code</label>
-      <div className="admission-code-input">
-        <input id={id} type={visible ? "text" : "password"} value={code} maxLength={100}
-          autoComplete="off" autoCapitalize="none" spellCheck={false}
-          aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}
-          onChange={event => { setCode(event.target.value); onEdit(); }} />
-        <button type="button" className="icon-button" aria-label={visible ? "Hide code" : "Show code"}
-          onClick={() => setVisible(current => !current)}>
-          {visible ? <EyeSlash size={21} /> : <Eye size={21} />}
-        </button>
-      </div>
-      {error && <span id={`${id}-error`} role="alert">{error}</span>}
-    </div>
+    <ClubCodeField value={code} error={error} visible={visible} onToggle={() => setVisible(!visible)}
+      onChange={value => { setCode(value); onEdit(); }} />
     <button className="primary" disabled={busy || !code}>Continue</button>
   </form>;
 }
