@@ -16,6 +16,8 @@ import {
   DEFAULT_SESSION_POOL_A_NAME,
   DEFAULT_SESSION_POOL_B_NAME,
 } from "@/lib/sessionPools";
+import { CLUB_PLAY_BREAK, clubPlayBreakEvents, clubPlayBreaksByPlayer } from "@/lib/matchmaking/clubPlayBreaks";
+import { collaborationEvent } from "@/lib/sessionCollaboration";
 import { getEffectiveSessionType } from "@/lib/sessionSettings";
 import { MatchStatus, SessionPool, SessionStatus, SessionType } from "@/types/enums";
 import { logError, safeErrorResponse } from "@/lib/errors";
@@ -61,6 +63,7 @@ export async function POST(
       where: { code },
       include: {
         sessionClubs: true,
+        collaborationEvents: clubPlayBreakEvents,
         courts: {
           select: {
             id: true,
@@ -389,6 +392,14 @@ export async function POST(
       });
 
       if (includeResults) {
+        // A copy that continues the same results must also exclude missed finishes.
+        for (const [sourceId, intervals] of clubPlayBreaksByPlayer(sourceSession.collaborationEvents)) {
+          const playerId = userIdBySourceUserId.get(sourceId);
+          if (!playerId) continue;
+          for (const interval of intervals) {
+            await collaborationEvent(tx, nextSession.id, session.user.id, CLUB_PLAY_BREAK, { playerId, ...interval });
+          }
+        }
         for (const sourceMatch of completedScoredMatches) {
           const mappedCourtId = courtIdBySourceCourtId.get(sourceMatch.courtId);
           const mappedTeam1User1Id = userIdBySourceUserId.get(

@@ -603,8 +603,8 @@ describe("Club Play assignments", () => {
     const first = await (await postGenerateMatch(code, { courtId: courtIds[0] })).json();
     await finish(first.id);
     const playerId = playerIds.find((id) => !getSelectedIds(first).includes(id) && id !== playerIds[6])!;
-    const setPaused = async (isPaused: boolean) => {
-      const response = await pause(post("sessions/" + code + "/pause-player", { playerId, isPaused }), params);
+    const setPaused = async (isPaused: boolean, target = playerId) => {
+      const response = await pause(post("sessions/" + code + "/pause-player", { playerId: target, isPaused }), params);
       expect(response.status, await response.text()).toBe(200);
     };
     expect((await waitingTurns()).get(playerId)).toBe(1);
@@ -613,6 +613,7 @@ describe("Club Play assignments", () => {
     await setPaused(false);
     expect((await waitingTurns()).get(playerId)).toBe(1);
 
+    const original = await seat(playerId);
     await setPaused(true);
     const joined = await guest(post("sessions/" + code + "/guests", {
       name: "Late guest", initialElo: 1000, gender: PlayerGender.FEMALE,
@@ -632,12 +633,47 @@ describe("Club Play assignments", () => {
     await setPaused(false);
     const returning = await seat(playerId);
     expect(returning).toMatchObject({ isPaused: false, matchesPlayed: 0, matchmakingMatchesCredit: 1 });
-    expect(returning.availableSince).toEqual(returning.ladderEntryAt);
+    expect(returning.availableSince).toEqual(original.availableSince);
+    expect(returning.ladderEntryAt.getTime()).toBeGreaterThan(original.ladderEntryAt.getTime());
 
-    const after = await waitingTurns();
-    expect(after.get(playerId)).toBe(0);
+    let after = await waitingTurns();
+    expect(after.get(playerId)).toBe(1);
     expect(after.get(late.id)).toBe(getSelectedIds(second).includes(late.id) ? 0 : 1);
     expect(after.get(stillWaiting)).toBe(during.get(stillWaiting)! + 1);
+
+    // Keep both players off this court so we can compare waiting across breaks.
+    const others = playerIds.slice(0, 6).filter((id) => id !== playerId);
+    const playOthers = async () => {
+      const response = await postGenerateMatch(code, {
+        courtId: courtIds[0],
+        manualTeams: { team1: others.slice(0, 2), team2: others.slice(2, 4) },
+      });
+      const match = await response.json();
+      expect(response.status, JSON.stringify(match)).toBe(200);
+      await finish(match.id);
+    };
+    const lateTurns = after.get(late.id)!;
+    await playOthers();
+    await playOthers();
+    expect((await waitingTurns()).get(playerId)).toBe(3);
+    await setPaused(true);
+    await setPaused(true, late.id);
+    await playOthers();
+    await setPaused(true); // A repeated pause request must preserve the original start.
+    await setPaused(false);
+    await setPaused(false, late.id);
+    expect((await waitingTurns()).get(playerId)).toBe(3);
+    expect((await waitingTurns()).get(late.id)).toBe(lateTurns + 2);
+
+    await playOthers();
+    await setPaused(true, late.id);
+    await playOthers();
+    await playOthers();
+    await setPaused(false, late.id);
+    await setPaused(false, late.id);
+    after = await waitingTurns();
+    expect(after.get(playerId)).toBe(6);
+    expect(after.get(late.id)).toBe(lateTurns + 3);
 
     const next = await postGenerateMatch(code, { courtIds: courtIds.slice(0, 2) });
     const result = await next.json();
@@ -649,6 +685,11 @@ describe("Club Play assignments", () => {
       const expected = getSelectedIds(match).reduce((sum, id) => sum + after.get(id)!, 0);
       expect(JSON.parse(match.matchmakingReasonJson!).metrics.totalRestTurns).toBe(expected);
     }
+    const own = started.find((match) => getSelectedIds(match).includes(playerId))!;
+    await finish(own.id);
+    expect((await waitingTurns()).get(playerId)).toBe(0);
+    await finish(started.find((match) => match.id !== own.id)!.id);
+    expect((await waitingTurns()).get(playerId)).toBe(1);
   });
 
   it("assigns the saved teams even when other players have played fewer games", async () => {

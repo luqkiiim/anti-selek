@@ -69,8 +69,8 @@ export function buildClubPlayRotation(
   }
 
   for (const match of starts) {
-    // A return begins a fresh waiting period. Prior games still count for
-    // variety and participation, but time away never builds up priority.
+    // Resuming resets the shortfall calculation independently of saved rest
+    // turns. Earlier games still count toward participation and variety.
     accrue(roster.filter((p) => {
       const entry = p.ladderEntryAt ?? p.joinedAt;
       return !entry || (match.createdAt && match.createdAt >= entry);

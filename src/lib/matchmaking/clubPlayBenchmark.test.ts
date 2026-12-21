@@ -180,6 +180,12 @@ function hasNonSevereBatchWitness(seats: string[], severe: (players: readonly st
 
 async function simulate(scenario: ScenarioId, policy: Policy, seed: number, minuteMs = 60_000) {
   const clock = (minute: number) => new Date(origin + minute * minuteMs);
+  const waitMinutes = (player: Seat, minute: number) => {
+    const since = player.availableSince.getTime();
+    const away = player.restBreaks?.reduce((total, interval) =>
+      total + Math.max(0, interval.resumedAt - Math.max(since, interval.pausedAt)), 0) ?? 0;
+    return (clock(minute).getTime() - since - away) / minuteMs;
+  };
   const { config, players, calibration } = makeClubPlayBenchmarkScenario(scenario, seed);
   let horizon = config.duration ?? 120;
   const late = config.lifecycle || config.lateAfterCompletions ? players.slice(-2) : [];
@@ -337,7 +343,7 @@ async function simulate(scenario: ScenarioId, policy: Policy, seed: number, minu
     for (const id of ids) {
       const player = seats.find((seat) => seat.userId === id)!;
       const result = metrics.get(id)!;
-      const wait = (clock(minute).getTime() - player.availableSince.getTime()) / minuteMs;
+      const wait = waitMinutes(player, minute);
       if (wait === 0 && result.started > 0) {
         result.backToBack++;
         backToBack++;
@@ -433,9 +439,10 @@ async function simulate(scenario: ScenarioId, policy: Policy, seed: number, minu
     for (const seat of players) {
       if (eligible(seat.userId)) {
         const result = metrics.get(seat.userId)!;
-        result.longestUnfinishedWait = Math.max(result.longestUnfinishedWait, (clock(minute).getTime() - seat.availableSince.getTime()) / minuteMs);
+        result.longestUnfinishedWait = Math.max(result.longestUnfinishedWait, waitMinutes(seat, minute));
       }
       seat.isPaused = true;
+      seat.pausedAt = clock(minute);
     }
   };
   for (let minute = 0; minute <= horizon; minute++) {
@@ -475,7 +482,13 @@ async function simulate(scenario: ScenarioId, policy: Policy, seed: number, minu
       if (minute === 72) {
         const player = seats[0];
         player.matchmakingMatchesCredit = calculateNoCatchUpMatchmakingCredit({ player, activePlayers: creditRoster(player) });
-        player.availableSince = player.ladderEntryAt = player.arrivalPriorityAt = clock(minute);
+        player.ladderEntryAt = player.arrivalPriorityAt = clock(minute);
+        if (policy === "club-play") {
+          (player.restBreaks ??= []).push({ pausedAt: player.pausedAt!.getTime(), resumedAt: clock(minute).getTime() });
+        } else {
+          player.availableSince = clock(minute);
+        }
+        player.pausedAt = null;
         player.isPaused = false;
         changed = true;
       }

@@ -346,6 +346,37 @@ describe("create real session route integration", () => {
     ).toBe(true);
   });
 
+  it("only continues frozen Club Play turns when copying results", async () => {
+    const prefix = `break-${randomUUID().slice(0, 8)}`;
+    const { clubId } = await createClubAdmin(prefix);
+    await createPlayers(prefix, clubId, ["p1", "p2", "p3", "p4", "p5"]);
+    const { sessionId, code, completedAt } = await createTestSessionWithMatch(prefix, clubId);
+    const playerId = `${prefix}-p5`;
+    const pausedAt = completedAt.getTime() - 1000;
+    const resumedAt = completedAt.getTime() + 1000;
+    await prisma.session.update({
+      where: { id: sessionId },
+      data: {
+        type: SessionType.CLUB_PLAY, matchmakingStyle: SessionMatchmakingStyle.CLUB_PLAY,
+        players: { create: { playerId, availableSince: new Date(pausedAt - 1000), ladderEntryAt: new Date(resumedAt) } },
+        collaborationEvents: { create: {
+          action: "clubPlayBreak", actorUserId: "host",
+          detailsJson: JSON.stringify({ playerId, pausedAt, resumedAt }),
+        } },
+      },
+    });
+
+    const { loadSessionRecordById } = await import("../generate-match/shared");
+    for (const includeResults of [false, true]) {
+      const response = await postCreateReal(code, { includeResults });
+      const copy = await response.json();
+      expect(response.status, JSON.stringify(copy)).toBe(200);
+      const session = (await loadSessionRecordById(copy.id))!;
+      const seat = session.players.find((player) => player.playerId === playerId)!;
+      expect(seat.restBreaks).toEqual(includeResults ? [{ pausedAt, resumedAt }] : undefined);
+    }
+  });
+
   it("copies completed results into the real session and replays standings and ratings", async () => {
     const prefix = `results-${randomUUID().slice(0, 8)}`;
     const { clubId } = await createClubAdmin(prefix);

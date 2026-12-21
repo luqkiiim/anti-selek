@@ -1,5 +1,8 @@
+import type { ClubPlayBreak } from "./clubPlayBreaks";
+
 export interface RestTurnPlayer {
   userId: string;
+  restBreaks?: ClubPlayBreak[];
   availableSince?: Date | string | null;
 }
 
@@ -40,6 +43,9 @@ export function calculateRestTurnsForPlayer(
     if (
       completedAtTime === null ||
       completedAtTime <= availableSinceTime ||
+      player.restBreaks?.some(({ pausedAt, resumedAt }) =>
+        completedAtTime > pausedAt && completedAtTime <= resumedAt
+      ) ||
       getCompletedMatchPlayerIds(match).has(player.userId)
     ) {
       return restTurns;

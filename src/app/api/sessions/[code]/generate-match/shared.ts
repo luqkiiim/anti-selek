@@ -4,7 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { withLegacySportingAliases } from "@/lib/sportingIdentity";
 import { getSessionModeLabel } from "@/lib/sessionModeLabels";
 import type { SideSpecificCourtCreateType } from "@/lib/courtCreate";
-import { SessionMode } from "@/types/enums";
+import { clubPlayBreakEvents, clubPlayBreaksByPlayer, type ClubPlayBreak } from "@/lib/matchmaking/clubPlayBreaks";
+import { getEffectiveSessionType } from "@/lib/sessionSettings";
+import { SessionMode, SessionType } from "@/types/enums";
 import type { ManualMatchTeams } from "@/lib/matchmaking/manualMatch";
 
 export const mixedModeLabel = getSessionModeLabel(SessionMode.MIXICANO);
@@ -37,6 +39,7 @@ const sessionRecordInclude = {
   },
   courts: { where: { isActive: true } },
   matches: true,
+  collaborationEvents: clubPlayBreakEvents,
   sessionClubs: {
     include: {
       club: { select: { id: true, name: true } },
@@ -45,16 +48,25 @@ const sessionRecordInclude = {
   queuedMatch: true,
 };
 
-export async function loadSessionRecord(code: string) {
-  const session = await prisma.session.findUnique({ where: { code }, include: sessionRecordInclude });
+async function loadMatchmakingSession(where: { code: string } | { id: string }) {
+  const session = await prisma.session.findUnique({ where, include: sessionRecordInclude });
   if (!session) return null;
-  return withLegacySportingAliases({ ...session, players: await withSessionProfileRatings(prisma, session, session.players) });
+  const { collaborationEvents, ...record } = session;
+  const players = await withSessionProfileRatings(prisma, session, session.players);
+  const seats: (typeof players[number] & { restBreaks?: ClubPlayBreak[] })[] = players;
+  if (getEffectiveSessionType(session) === SessionType.CLUB_PLAY && collaborationEvents?.length) {
+    const breaks = clubPlayBreaksByPlayer(collaborationEvents);
+    for (const seat of seats) seat.restBreaks = breaks.get(seat.playerId);
+  }
+  return withLegacySportingAliases({ ...record, players: seats });
 }
 
-export async function loadSessionRecordById(id: string) {
-  const session = await prisma.session.findUnique({ where: { id }, include: sessionRecordInclude });
-  if (!session) return null;
-  return withLegacySportingAliases({ ...session, players: await withSessionProfileRatings(prisma, session, session.players) });
+export function loadSessionRecord(code: string) {
+  return loadMatchmakingSession({ code });
+}
+
+export function loadSessionRecordById(id: string) {
+  return loadMatchmakingSession({ id });
 }
 
 export async function loadCourtRecords(

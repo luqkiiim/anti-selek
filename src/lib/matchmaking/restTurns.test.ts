@@ -53,6 +53,19 @@ describe("rest turns", () => {
     ).toBe(2);
   });
 
+  it("freezes at pause, excludes finishes through resume, and recalculates after an undo", () => {
+    const finishes = [1, 2, 3, 4, 4, 4, 5, 6, 7, 8].map((time) =>
+      ({ ...completedMatches[0], completedAt: new Date(time) }));
+    const player = {
+      userId: "late", availableSince: new Date(1),
+      restBreaks: [{ pausedAt: 3, resumedAt: 4 }, { pausedAt: 5, resumedAt: 7 }],
+    };
+    // Only finishes 2, 3, 5 and 8 count. The three simultaneous finishes were missed.
+    expect(calculateRestTurnsForPlayer(player, finishes)).toBe(4);
+    expect(calculateRestTurnsForPlayer(player, finishes.filter((match) => match.completedAt.getTime() !== 3))).toBe(3);
+    expect(calculateRestTurnsForPlayer({ ...player, availableSince: new Date(8) }, finishes)).toBe(0);
+  });
+
   it("builds a rest-turn map for matchmaker inputs", () => {
     expect(
       buildRestTurnsByUserId(

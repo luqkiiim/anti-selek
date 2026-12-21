@@ -21,7 +21,9 @@ import {
 } from "../queue-match/shared";
 import { logError, safeErrorResponse } from "@/lib/errors";
 import { rateLimit, checkInvalidTargetRateLimit, invalidTargetResponse } from "@/lib/rateLimit";
-import { MatchStatus, SessionStatus } from "@/types/enums";
+import { CLUB_PLAY_BREAK } from "@/lib/matchmaking/clubPlayBreaks";
+import { getEffectiveSessionType } from "@/lib/sessionSettings";
+import { MatchStatus, SessionStatus, SessionType } from "@/types/enums";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +74,7 @@ export async function POST(
 
     const sessionData = await prisma.session.findUnique({
       where: { code },
-      select: { id: true, clubId: true, type: true, status: true, poolsEnabled: true, collabFormat: true },
+      select: { id: true, clubId: true, type: true, matchmakingStyle: true, status: true, poolsEnabled: true, collabFormat: true },
     });
 
     if (!sessionData) {
@@ -103,27 +105,6 @@ export async function POST(
     }
     if (isCourtPause && sessionData.status !== SessionStatus.ACTIVE) {
       return sportingJson({ error: "Tournament not active" }, { status: 400 });
-    }
-
-    const existingPlayer = await prisma.sessionPlayer.findUnique({
-      where: {
-        sessionId_playerId: {
-          sessionId: sessionData.id,
-          playerId,
-        },
-      },
-      select: {
-        pausedAt: true,
-        inactiveSeconds: true,
-        matchesPlayed: true,
-        matchmakingMatchesCredit: true,
-        pool: true,
-        representingClubId: true,
-      },
-    });
-
-    if (!existingPlayer) {
-      return invalidTargetResponse(request, "api:sessions:code:pause-player");
     }
 
     const courtPauseTarget = isCourtPause
@@ -166,72 +147,95 @@ export async function POST(
       ];
     }
 
-    let inactiveSecondsToIncrement = 0;
-    let nextMatchmakingMatchesCredit =
-      existingPlayer.matchmakingMatchesCredit;
-    const now = new Date();
-    let shouldResetResumeQueue = false;
-    if (!isPaused && existingPlayer.pausedAt) {
-      // Transitioning from Paused to Unpaused
-      const durationMs = now.getTime() - existingPlayer.pausedAt.getTime();
-      inactiveSecondsToIncrement = Math.max(
-        0,
-        Math.floor(durationMs / 1000)
-      );
-
-      const completedMatchWhilePaused = await prisma.match.findFirst({
+    const result = await admissionTransaction(prisma, async (tx) => {
+      const existingPlayer = await tx.sessionPlayer.findUnique({
         where: {
-          sessionId: sessionData.id,
-          status: MatchStatus.COMPLETED,
-          OR: [
-            { completedAt: { gt: existingPlayer.pausedAt } },
-            {
-              completedAt: null,
-              createdAt: { gt: existingPlayer.pausedAt },
-            },
-          ],
-          NOT: {
-            OR: [
-              { team1Player1Id: playerId },
-              { team1Player2Id: playerId },
-              { team2Player1Id: playerId },
-              { team2Player2Id: playerId },
-            ],
+          sessionId_playerId: {
+            sessionId: sessionData.id,
+            playerId,
           },
         },
-        select: { id: true },
+        select: {
+          pausedAt: true,
+          matchesPlayed: true,
+          matchmakingMatchesCredit: true,
+          pool: true,
+          representingClubId: true,
+        },
       });
 
-      if (completedMatchWhilePaused) {
-        shouldResetResumeQueue = true;
+      if (!existingPlayer) return null;
+      await assertScopedSessionMutation(tx, { session: sessionData, userId: session.user.id, isGlobalAdmin: !!session.user.isAdmin, playerId, availability: !isCourtPause, hostOnly: isCourtPause });
 
-        const activePlayers = await prisma.sessionPlayer.findMany({
+      let inactiveSecondsToIncrement = 0;
+      let nextMatchmakingMatchesCredit =
+        existingPlayer.matchmakingMatchesCredit;
+      const now = new Date();
+      const clubPlay = getEffectiveSessionType(sessionData) === SessionType.CLUB_PLAY;
+      let shouldResetResumeQueue = false;
+      if (!isPaused && existingPlayer.pausedAt) {
+        const durationMs = now.getTime() - existingPlayer.pausedAt.getTime();
+        inactiveSecondsToIncrement = Math.max(
+          0,
+          Math.floor(durationMs / 1000)
+        );
+
+        const completedMatchWhilePaused = await tx.match.findFirst({
           where: {
             sessionId: sessionData.id,
-            playerId: { not: playerId },
-            isPaused: false,
-            ...(isInterclubSession(sessionData)
-              ? { representingClubId: existingPlayer.representingClubId }
-              : {}),
-            ...(sessionData.poolsEnabled ? { pool: existingPlayer.pool } : {}),
+            status: MatchStatus.COMPLETED,
+            OR: [
+              { completedAt: { gt: existingPlayer.pausedAt } },
+              {
+                completedAt: null,
+                createdAt: { gt: existingPlayer.pausedAt },
+              },
+            ],
+            NOT: {
+              OR: [
+                { team1Player1Id: playerId },
+                { team1Player2Id: playerId },
+                { team2Player1Id: playerId },
+                { team2Player2Id: playerId },
+              ],
+            },
           },
-          select: {
-            matchesPlayed: true,
-            matchmakingMatchesCredit: true,
-          },
+          select: { id: true },
         });
 
-        nextMatchmakingMatchesCredit = calculateNoCatchUpMatchmakingCredit({
-          player: existingPlayer,
-          activePlayers,
-        });
+        if (completedMatchWhilePaused) {
+          shouldResetResumeQueue = true;
+          if (clubPlay) {
+            await collaborationEvent(tx, sessionData.id, session.user.id, CLUB_PLAY_BREAK, {
+              playerId, pausedAt: existingPlayer.pausedAt.getTime(), resumedAt: now.getTime(),
+            });
+          }
+
+          const activePlayers = await tx.sessionPlayer.findMany({
+            where: {
+              sessionId: sessionData.id,
+              playerId: { not: playerId },
+              isPaused: false,
+              ...(isInterclubSession(sessionData)
+                ? { representingClubId: existingPlayer.representingClubId }
+                : {}),
+              ...(sessionData.poolsEnabled ? { pool: existingPlayer.pool } : {}),
+            },
+            select: {
+              matchesPlayed: true,
+              matchmakingMatchesCredit: true,
+            },
+          });
+
+          nextMatchmakingMatchesCredit = calculateNoCatchUpMatchmakingCredit({
+            player: existingPlayer,
+            activePlayers,
+          });
+        }
       }
-    }
-    const shouldSetArrivalPriority =
-      shouldResetResumeQueue && sessionData.status === SessionStatus.ACTIVE;
+      const shouldSetArrivalPriority =
+        shouldResetResumeQueue && sessionData.status === SessionStatus.ACTIVE;
 
-    const { nextPlayer, queuedMatchAffected } = await admissionTransaction(prisma, async (tx) => {
-      await assertScopedSessionMutation(tx, { session: sessionData, userId: session.user.id, isGlobalAdmin: !!session.user.isAdmin, playerId, availability: !isCourtPause, hostOnly: isCourtPause });
       if (courtPauseTarget) {
         const freshScheduling = await tx.session.findUnique({ where: { id: sessionData.id }, select: { collaborationVersion: true, schedulingMode: true } });
         if (freshScheduling && isUpgradedCollaboration(freshScheduling) && freshScheduling.schedulingMode === "LINEUP") throw new CourtPauseConflictError("Undo the lineup match first, then pause this player.");
@@ -283,10 +287,11 @@ export async function POST(
         },
         data: {
           isPaused,
-          pausedAt: isPaused ? now : null,
+          pausedAt: isPaused ? (existingPlayer.pausedAt ?? now) : null,
           skipNextMatchAt: isPaused ? null : undefined,
           skipNextMatchRequestedById: isPaused ? null : undefined,
-          availableSince: shouldResetResumeQueue ? now : undefined,
+          // Club Play excludes stored breaks from the original wait.
+          availableSince: shouldResetResumeQueue && !clubPlay ? now : undefined,
           ladderEntryAt: shouldResetResumeQueue ? now : undefined,
           arrivalPriorityAt: shouldSetArrivalPriority ? now : undefined,
           inactiveSeconds: { increment: inactiveSecondsToIncrement },
@@ -323,8 +328,10 @@ export async function POST(
         });
       }
 
-      return { nextPlayer, queuedMatchAffected };
+      return { nextPlayer, queuedMatchAffected, shouldSetArrivalPriority };
     });
+    if (!result) return invalidTargetResponse(request, "api:sessions:code:pause-player");
+    const { nextPlayer, queuedMatchAffected, shouldSetArrivalPriority } = result;
 
     const queuedMatch = queuedMatchAffected
       ? await tryRebuildQueuedMatchForCode(code)

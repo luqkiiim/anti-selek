@@ -26,7 +26,7 @@ You can enter scores quickly to test the rotation. Keep the order of finishes, c
 ## Changes during play
 
 - A late arrival begins with zero waiting turns at check-in. The app uses the session's existing median-based adjustment so missed games do not create a catch-up streak. This adjustment changes selection priority only. Actual games played stay unchanged.
-- Paused players are unavailable. If another game finishes during a break, the returning player rejoins at the current rotation baseline with zero waiting turns. Earlier games still count for participation and variety. If no game finishes, the player keeps the waiting turns earned before pausing.
+- Pausing freezes waiting turns. Someone who has waited through three games returns with three turns, however many games finish during the break. Each further break works the same way. Finishing their own game resets the count. If other games finish while they are away, the rotation baseline still adjusts to prevent a catch-up streak.
 - The selector reconstructs priority from started matches in this session, using the current active roster and each player's latest entry time. Canceled games, pending lineups and queue reservations do not count as starts. Next up retains the displayed teams unless a host changes them or a player becomes unavailable.
 - A player who is alone on one side cannot form a legal Mixed court. Open can include that player. A side with only two players needs mixed games to get turns.
 

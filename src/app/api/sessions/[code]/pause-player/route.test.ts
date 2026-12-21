@@ -58,6 +58,8 @@ function mockTransaction(
   const tx = {
     session: { findUnique: vi.fn().mockResolvedValue({ id: "session-1", collaborationVersion: 1, status: "ACTIVE" }) },
     sessionPlayer: {
+      findUnique: prisma.sessionPlayer.findUnique,
+      findMany: prisma.sessionPlayer.findMany,
       update: updateSpy,
     },
     queuedMatch: {
@@ -68,6 +70,7 @@ function mockTransaction(
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     match: {
+      findFirst: prisma.match.findFirst,
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
   };
