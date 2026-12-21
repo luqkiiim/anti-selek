@@ -188,7 +188,7 @@ test('staff retains session controls and has no club administration access', asy
   await expect(page.getByText('Host Player 1 is now staff.', { exact: true })).toBeVisible();
   await login(page, { email: 'host-player-1@example.com', password: 'Password123!' });
   await page.goto(`/club/${hostClubId}?tab=setup`);
-  await expect(page.getByRole('heading', { name: 'Make it your session.' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Session setup' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Manage club', exact: true })).toHaveCount(0);
   const code = await prepareFixtureSession(page);
   expect((await page.request.post(`/api/sessions/${code}/start`)).ok()).toBe(true);

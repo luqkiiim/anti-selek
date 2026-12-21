@@ -22,6 +22,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
     await unfilteredPlayer.uncheck();
     await expect(search).not.toBeFocused();
     await expect(roster.locator(".setup-roster-tools")).toHaveText("0 selected");
+    const playerNames = roster.locator(".setup-roster-list .setup-person strong");
+    const fullRoster = await playerNames.allTextContents();
 
     for (const [index, name] of ["Host Player 7", "Host Player 2"].entries()) {
       await search.click();
@@ -33,7 +35,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
 
       await expect(search).toHaveValue("");
       await expect(search).not.toBeFocused();
-      await expect(roster.locator(".setup-roster-list .setup-person")).toHaveCount(8);
+      await expect(playerNames).toHaveText(fullRoster);
       await expect(rowFor(name).getByRole("checkbox")).toBeChecked();
       await expect(roster.locator(".setup-roster-tools")).toHaveText(`${index + 1} selected`);
       await expect.poll(async () => {

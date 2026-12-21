@@ -24,6 +24,41 @@ async function capture(page: Page, name: string, width: number) {
   await page.screenshot({ path: `test-results/first-session-ux/${name}-${width}.png`, fullPage: true });
 }
 
+test("mobile setup shows correctable player and guest rating errors", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await signInAsAdmin(page);
+  await page.goto(`/club/${hostClubId}?tab=setup`);
+  await expectCurrentUi(page);
+  const setup = page.getByRole("region", { name: "Session setup" });
+  await setup.getByLabel("Session name", { exact: true }).fill("Friday night");
+  await setup.getByText("More options", { exact: true }).scrollIntoViewIfNeeded();
+  await setup.getByRole("button", { name: "Prepare session" }).click();
+  await expect(setup.getByRole("alert")).toBeInViewport({ ratio: 1 });
+
+  await setup.getByRole("button", { name: /Add players/ }).click();
+  const roster = page.getByRole("dialog", { name: "Who’s playing?" });
+  await roster.getByRole("checkbox", { name: /Admin E2E/ }).check();
+  await roster.getByRole("button", { name: "Add new player" }).click();
+  await roster.getByRole("button", { name: "This session only" }).click();
+  await roster.getByLabel("Name", { exact: true }).fill("Guest player");
+  await roster.getByRole("combobox", { name: "Gender" }).selectOption("FEMALE");
+  const add = roster.getByRole("button", { name: "Add to session", exact: true });
+  const options = roster.getByText("Additional options");
+  const rating = roster.getByLabel("Starting rating");
+  await options.click();
+  await rating.fill("6000");
+  await options.click();
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.click();
+  await expect(rating).toBeFocused();
+  await expect(roster.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  await rating.fill("1000");
+  await add.click();
+  await roster.getByRole("button", { name: "Done · 2 players" }).click();
+  await expect(roster).toBeHidden();
+  await expect(setup.getByRole("alert")).toHaveCount(0);
+});
+
 test("first session: saved players, guest, breaks, safe finish, podium and guest recovery", async ({ page }) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(15_000);

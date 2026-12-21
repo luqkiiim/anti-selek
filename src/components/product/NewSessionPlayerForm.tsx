@@ -31,6 +31,7 @@ export function NewSessionPlayerForm({ clubs, mode, initialName = "", mixed = fa
   onBusyChange?: (busy: boolean) => void;
 }) {
   const isClub = mode === "club";
+  const compact = mode !== "live";
   const [clubId, setClubId] = useState(clubs.length === 1 ? clubs[0].id : "");
   const club = clubs.find(item => item.id === clubId);
   const [saveToClub, setSaveToClub] = useState(clubs.some(item => item.canSave));
@@ -139,17 +140,17 @@ export function NewSessionPlayerForm({ clubs, mode, initialName = "", mixed = fa
     : saved ? "Retry adding to session"
     : !saving ? "Add to session"
     : mode === "setup" ? "Save & select" : "Save & add to session";
-  const incomplete = (isClub && !name.trim()) || (!saved && gender === PlayerGender.UNSPECIFIED);
+  const incomplete = (compact && !name.trim()) || (!saved && gender === PlayerGender.UNSPECIFIED);
 
-  return <form className={isClub ? "new-player-form club-player-form" : "new-player-form"} onSubmit={event => { event.preventDefault(); submit(); }}>
-    {!isClub && <h3>Add new player</h3>}
+  return <form className={compact ? "new-player-form compact-player-form" : "new-player-form"} onSubmit={event => { event.preventDefault(); submit(); }}>
+    {!compact && <h3>Add new player</h3>}
     <fieldset disabled={busy || !!saved || uncertain}>
       {clubs.length > 1 && <label className="field-label">Club<select value={clubId} onChange={event => { setClubId(event.target.value); setExisting([]); setSaveToClub(!!clubs.find(item => item.id === event.target.value)?.canSave); }}><option value="">Choose club</option>{clubs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {onGuest && <div className="new-player-scope" role="group" aria-label="Save player">
         <button type="button" aria-pressed={saving} disabled={!club?.canSave} onClick={() => setSaveToClub(true)}>Save to club</button>
         <button type="button" aria-pressed={!saving} onClick={() => setSaveToClub(false)}>This session only</button>
       </div>}
-      {!isClub && <p className="muted">{saving ? "Available for future sessions. No account needed." : "Add as a guest for this session."}</p>}
+      {!compact && <p className="muted">{saving ? "Available for future sessions. No account needed." : "Add as a guest for this session."}</p>}
       {club && !club.canSave && <p className="muted">Saving to the club requires an admin.</p>}
       <label className="field-label">Name<input ref={nameInput} autoFocus value={name} maxLength={100} aria-invalid={duplicate || undefined} onChange={event => {
         setName(event.target.value);
@@ -164,10 +165,10 @@ export function NewSessionPlayerForm({ clubs, mode, initialName = "", mixed = fa
         <details ref={options} className="player-form-options">
           <DisclosureSummary>Additional options</DisclosureSummary>
           <label className="field-label">Starting rating
-            <input type="number" inputMode="numeric" min={0} max={5000} step={1} required={isClub} value={rating}
+            <input type="number" inputMode="numeric" min={0} max={5000} step={1} required={compact} value={rating}
               aria-invalid={ratingInvalid || undefined} aria-describedby={ratingInvalid ? ratingErrorId : undefined}
               onInvalid={event => {
-                if (!isClub) return;
+                if (!compact) return;
                 event.preventDefault();
                 if (options.current) options.current.open = true;
                 setRatingInvalid(true);

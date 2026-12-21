@@ -1797,5 +1797,5 @@ details[open] > .disclosure-summary > .disclosure-chevron,
   display: grid; gap: 12px; width: min(100%, 48rem); margin-inline: auto; padding: 18px;
   background: #fffdfb; border: 1px solid var(--line); border-radius: 18px; overflow-wrap: anywhere;
 }
-.session-join-card .field-label, .session-join-card h2 { margin: 0; }
+.session-join-card .field-label, .session-join-card h2, .session-join-card > p:first-child { margin: 0; }
 .session-join-card h2 { font-size: 19px; }

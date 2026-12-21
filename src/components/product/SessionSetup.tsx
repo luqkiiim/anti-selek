@@ -14,6 +14,7 @@ import { SessionDetailsForm, sessionDetailsDraft, sessionDetailsFromDraft } from
 
 type Gender = "MALE" | "FEMALE" | "UNSPECIFIED";
 type Pool = "A" | "B";
+type PartnerClub = { id: string; name: string; membersCount: number };
 type Guest = { id: string; name: string; initialElo: number; gender: Gender; mixedSideOverride: MixedSide | null; pool: Pool };
 const formats = [
   { id: "BALANCED", name: "Balanced", description: "More variety, while keeping teams balanced.", icon: Scales },
@@ -41,7 +42,7 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
   const members = rosterMembers.filter(member => memberIds.has(member.id));
   const [partner, setPartner] = useState<{id:string;name:string} | null>(null);
   const [partnerSearch, setPartnerSearch] = useState("");
-  const [candidates, setCandidates] = useState<Array<{id:string;name:string;membersCount:number}>>([]);
+  const [candidates, setCandidates] = useState<PartnerClub[] | null>(null);
   const [partnerError, setPartnerError] = useState("");
   const [collabFormat, setCollabFormat] = useState("FREE_PLAY");
   const [schedulingMode, setSchedulingMode] = useState("FREE_PLAY");
@@ -51,10 +52,17 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
     let current = true;
     if (partnerSearch.trim().length < 2 || partner) return;
     const timer = setTimeout(() => {
-      void api<typeof candidates>(`/api/clubs/${clubId}/collab-candidates?search=${encodeURIComponent(partnerSearch.trim())}`).then(value => { if (current) { setCandidates(value); setPartnerError(""); } }).catch(error => { if (current) setPartnerError(error instanceof Error ? error.message : "Unable to find clubs."); });
+      void api<PartnerClub[]>(`/api/clubs/${clubId}/collab-candidates?search=${encodeURIComponent(partnerSearch.trim())}`)
+        .then(value => { if (current) setCandidates(value); })
+        .catch(error => { if (current) setPartnerError(error instanceof Error ? error.message : "Unable to find clubs."); });
     }, 300);
     return () => { current = false; clearTimeout(timer); };
   }, [clubId, partnerSearch, partner]);
+  function searchClubs(value: string) {
+    setPartnerSearch(value);
+    setCandidates(null);
+    setPartnerError("");
+  }
   const [name, setName] = useState("");
   const [courts, setCourts] = useState(2);
   const [details, setDetails] = useState(sessionDetailsDraft);
@@ -102,6 +110,7 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
   const [addingGuest, setAddingGuest] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState("");
   const action = useAction();
+  const [attempted, setAttempted] = useState(false);
   const players = members.filter(p => selected.includes(p.id));
   const count = players.length + guests.length;
   const getPool = (p: ClubPageMember) => pools[p.id] ?? p.preferredPool ?? "B";
@@ -144,13 +153,18 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
       setSearch("");
     }
   }
+  function validateSetup() {
+    if (!name.trim()) return "Enter a session name.";
+    if (!partner && count < 2) return "Choose at least two players or guests.";
+    if (useMixed && players.some(p => getGender(p) === "UNSPECIFIED")) return "Players need a gender on their profile for mixed pairs.";
+    if (useMixed && guests.some(g => g.gender === "UNSPECIFIED")) return "Choose a gender for each guest.";
+    if (useGroups && (competitive < 2 || count - competitive < 2)) return "Assign at least two players to each group.";
+    return "";
+  }
   function prepare() {
+    setAttempted(true);
+    if (validateSetup()) return;
     void action.run(async () => {
-      if (!name.trim()) throw new Error("Give this session a name.");
-      if (!partner && count < 2) throw new Error("Choose at least two players or guests.");
-      if (useMixed && players.some(p => getGender(p) === "UNSPECIFIED")) throw new Error("Some players haven’t set their gender. Ask them to update their account before using mixed pairs.");
-      if (useMixed && guests.some(g => g.gender === "UNSPECIFIED")) throw new Error("Set a gender for each guest in the player list before using mixed pairs.");
-      if (useGroups && (competitive < 2 || count - competitive < 2)) throw new Error("Open the player list and assign at least two players to each group.");
       const created = await api<{ code: string }>("/api/sessions", "POST", {
         details: sessionDetailsFromDraft(details, Array.from({ length: courts }, (_, index) => index + 1)),
         name: name.trim(), clubId, courtCount: courts, scoringType: "POINTS", matchmakingStyle: selectedStyle,
@@ -163,13 +177,14 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
       onCreated(created.code);
     });
   }
-  const rosterError = /player|guest|gender|group/i.test(action.error) ? action.error : "";
-  return <section className="session-setup" aria-label="Session setup">
-    <div className="setup-intro"><span className="eyebrow">LET’S PLAY</span><h1>Make it your session.</h1></div>
-    <form onSubmit={e => { e.preventDefault(); prepare(); }}>
+  return <section className="session-setup" aria-label="Session setup" onChange={() => { if (action.error) action.setError(""); }}>
+    <form onSubmit={e => { e.preventDefault(); prepare(); }} onInvalidCapture={event => {
+      const details = event.target instanceof HTMLElement && event.target.closest("details");
+      if (details) details.open = true;
+    }}>
       <fieldset disabled={action.busy} className="setup-fields">
         <section className="setup-section" aria-label="Session details">
-          <label className="field-label setup-name">Session name<input value={name} onChange={e => setName(e.target.value)} required /></label>
+          <label className="field-label setup-name">Session name<input value={name} onChange={e => setName(e.target.value)} aria-required="true" aria-invalid={attempted && !name.trim()} /></label>
           <div className="setup-courts"><span><strong>Courts</strong></span><div className="setup-stepper"><button type="button" aria-label="Fewer courts" disabled={courts === 1} onClick={() => setCourts(n => n - 1)}><Minus size={18} /></button><output aria-label="Court count" aria-live="polite">{courts}</output><button type="button" aria-label="More courts" disabled={courts === 10} onClick={() => setCourts(n => n + 1)}><Plus size={18} /></button></div></div>
         </section>
 
@@ -178,7 +193,6 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
             <span className="setup-roster-faces" aria-hidden="true">{players.slice(0, 3).map(p => <Avatar key={p.id} name={p.name} url={p.avatarUrl} />)}{!players.length && <UsersThree size={28} />}</span>
             <span><strong>Add players</strong><small>{count} selected{guests.length ? ` · ${guests.length} session-only` : ""}</small></span><CaretRight size={18} />
           </button>
-          <ErrorText error={rosterError} />
           {count < 4 && <p className="setup-hint">You’ll need four players to start a doubles game.</p>}
         </section>
 
@@ -191,7 +205,14 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
         <details className="setup-options setup-partner" aria-label="Partner club">
           <summary><span><strong>Invite a club</strong>{partner && <small>{partner.name}</small>}</span><CaretRight size={18} /></summary>
           <div className="setup-options-content">
-            {partner ? <div className="setup-partner-selected"><strong>{partner.name}</strong><button type="button" className="text-button" onClick={() => { setPartner(null); setPartnerSearch(""); setCandidates([]); }}>Remove</button></div> : <><label className="field-label">Find a partner club<input type="search" value={partnerSearch} onChange={e => { setPartnerSearch(e.target.value); setCandidates([]); }} placeholder="Club name" /></label>{partnerSearch.trim().length >= 2 && <div className="setup-partner-results">{candidates.map(club => <button type="button" className="secondary full" key={club.id} onClick={() => { setPartner(club); setCandidates([]); }}><strong>{club.name}</strong><span>{club.membersCount} members</span></button>)}</div>}<ErrorText error={partnerError} /></>}
+            {partner ? <div className="setup-partner-selected"><strong>{partner.name}</strong><button type="button" className="text-button" onClick={() => { setPartner(null); searchClubs(""); }}>Remove</button></div> : <>
+              <label className="field-label">Find a partner club<input type="search" value={partnerSearch} onChange={e => searchClubs(e.target.value)} placeholder="Club name" /></label>
+              {partnerSearch.trim().length >= 2 && !partnerError && <div className="setup-partner-results">
+                {!candidates?.length && <span role="status">{candidates ? "No clubs found." : "Searching…"}</span>}
+                {candidates?.map(club => <button type="button" className="secondary full" key={club.id} onClick={() => setPartner(club)}><strong>{club.name}</strong><span>{club.membersCount} members</span></button>)}
+              </div>}
+              <ErrorText error={partnerError} />
+            </>}
             {partner && <><fieldset className="setup-metric"><legend>Play style</legend><div className="setup-segments">{[{id:"FREE_PLAY",name:"Play together"},{id:"INTERCLUB",name:"Club vs club"}].map(option => <label key={option.id}><input type="radio" name="collab-format" checked={collabFormat === option.id} onChange={() => setCollabFormat(option.id)} /><span>{option.name}</span></label>)}</div></fieldset>
             {collabFormat === "INTERCLUB" && <div className="setup-collab-options">{[{label:"Matches",name:"scheduling",value:schedulingMode,set:setSchedulingMode,options:[["LINEUP","Lineup"],["FREE_PLAY","Free play"]]},{label:"Scoring",name:"scoring",value:scoringFormat,set:setScoringFormat,options:[["SINGLE_GAME","Single game"],["BEST_OF_THREE","Best of three"]]},{label:"Club ratings",name:"ratings",value:ratingMode,set:setRatingMode,options:[["UNRATED","Unrated"],["RATED","Rated"]]}].map(group => <fieldset key={group.name} className="setup-metric"><legend>{group.label}</legend><div className="setup-segments">{group.options.map(([id,label]) => <label key={id}><input type="radio" name={group.name} checked={group.value === id} onChange={() => group.set(id)} /><span>{label}</span></label>)}</div></fieldset>)}</div>}</>}
           </div>
@@ -205,7 +226,7 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
         </div></details>}
         <SessionDetailsForm value={details} onChange={setDetails} courtNumbers={Array.from({ length: courts }, (_, index) => index + 1)} showTimeZone={false} />
       </fieldset>
-      <div className="setup-submit"><ErrorText error={rosterError ? "" : action.error} /><button className="primary full" type="submit" disabled={action.busy}>{action.busy ? "Preparing…" : "Prepare session"}<CaretRight size={18} /></button></div>
+      <div className="setup-submit"><ErrorText error={(attempted && validateSetup()) || action.error} /><button className="primary full" type="submit" disabled={action.busy}>{action.busy ? "Preparing…" : "Prepare session"}<CaretRight size={18} /></button></div>
     </form>
 
     <Sheet open={rosterOpen} busy={savingPlayer} title="Who’s playing?" onClose={() => { setRosterOpen(false); setAddingGuest(false); }} fitVisualViewport>

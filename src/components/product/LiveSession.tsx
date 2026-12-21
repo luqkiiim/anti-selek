@@ -1343,7 +1343,7 @@ export default function LiveSession({
           {resource.error && !s && <button className="secondary" onClick={resource.retry}>Try again</button>}
           {s?.status === "WAITING" && playerNotice && <p role="status" className="session-action-notice">{playerNotice}</p>}
           {s && s.status !== "WAITING" && (tab === "Courts" || ended) && <SessionDetailsSummary session={s} />}
-          {canJoin && s && (tab === "Players" || s.status === "WAITING") && <SessionJoinProfilePanel code={code} sessionStatus={s.status} eligibleProfiles={s.eligibleProfiles ?? []} selectedSelf={s.selectedSelf ?? null} isInterclub={s.collabFormat === "INTERCLUB"} onJoined={profile => {
+          {canJoin && s && (tab === "Players" || s.status === "WAITING") && <SessionJoinProfilePanel code={code} sessionStatus={s.status} canStartSession={canManage && s.status === "WAITING"} eligibleProfiles={s.eligibleProfiles ?? []} selectedSelf={s.selectedSelf ?? null} isInterclub={s.collabFormat === "INTERCLUB"} onJoined={profile => {
             resource.update(current => ({ ...current, viewerPlayerId: profile.playerId, selectedSelf: { playerId: profile.playerId, profileClubId: profile.profileClubId } }));
             void refresh().catch(() => {});
           }} />}

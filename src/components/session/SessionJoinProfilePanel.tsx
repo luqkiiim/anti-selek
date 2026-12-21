@@ -12,6 +12,7 @@ function profileKey(profile: Pick<EligibleSessionProfile, "playerId" | "profileC
 export function SessionJoinProfilePanel({
   code,
   sessionStatus,
+  canStartSession = false,
   eligibleProfiles,
   selectedSelf,
   isInterclub,
@@ -19,6 +20,7 @@ export function SessionJoinProfilePanel({
 }: {
   code: string;
   sessionStatus: string;
+  canStartSession?: boolean;
   eligibleProfiles: EligibleSessionProfile[];
   selectedSelf: Pick<EligibleSessionProfile, "playerId" | "profileClubId"> | null;
   isInterclub: boolean;
@@ -93,7 +95,7 @@ export function SessionJoinProfilePanel({
 
   return (
     <section className="session-join-card" aria-label="Join session">
-      <h2>Join this session</h2>
+      {!canStartSession && <h2>Join this session</h2>}
       {eligibleProfiles.length === 1 ? (
         <p className="muted">
           Playing as <strong>{eligibleProfiles[0].playerName}</strong> · {eligibleProfiles[0].clubName}
@@ -119,7 +121,7 @@ export function SessionJoinProfilePanel({
       <ErrorText error={error} />
       <button
         type="button"
-        className="primary full"
+        className={canStartSession ? "secondary full" : "primary full"}
         disabled={!chosenProfile || joining}
         onClick={() => void join()}
       >

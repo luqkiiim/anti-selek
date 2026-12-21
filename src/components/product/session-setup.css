@@ -3,8 +3,6 @@
 .product-root .pager-page:has(.session-setup) { scroll-padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 .session-setup { color: var(--ink); display: flex; flex: 1; flex-direction: column; }
 .session-setup > form { display: flex; flex: 1; flex-direction: column; }
-.setup-intro { margin: 4px 0 26px; }
-.setup-intro h1 { margin: 6px 0 0; font-size: 29px; letter-spacing: -1px; }
 .setup-fields { flex: 1; min-width: 0; margin: 0; padding: 0 0 20px; border: 0; }
 .setup-section { margin-bottom: 28px; }
 .setup-section h2 { margin: 0 0 13px; font-size: 16px; font-weight: 900; }
@@ -63,7 +61,7 @@
 .setup-group-options { padding: 0 0 12px; }
 .setup-submit { position: sticky; bottom: 0; z-index: 2; padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #e8ddef; background: #fffaf3; }
 .setup-submit .primary { min-height: 52px; }
-.setup-submit > p { font-size: 11px; text-align: center; color: #80718b; margin: 12px 0 0; }
+.setup-submit .product-error { margin: 0 0 10px; overflow-wrap: anywhere; }
 .setup-roster-sheet { min-width: 0; }
 .setup-roster-header { position: sticky; top: 0; z-index: 1; padding-bottom: 8px; background: #fffaf3; }
 .setup-roster-tools { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; }
@@ -99,4 +97,5 @@
 
 .session-setup .setup-name { font-size: 18px; font-weight: 900; }
 .session-setup .setup-name input { margin-top: 10px; font-weight: 600; }
+.session-setup .setup-name input[aria-invalid="true"] { border-color: #b42340; }
 .setup-partner-selected{display:flex;align-items:center;justify-content:space-between;gap:12px}.setup-partner-results{display:grid;gap:8px;margin-top:12px}.setup-partner-results button{display:flex;justify-content:space-between;gap:8px;text-align:left}.setup-partner-results span{font-size:12px;color:var(--muted)}.setup-collab-options{display:grid;gap:12px;margin-top:16px}
