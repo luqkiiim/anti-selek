@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
+import { expectCurrentUi } from "./current-ui";
 import { e2eBaseURL, e2eDatabaseUrl } from "./env";
 import {
   adminCredentials,
@@ -74,12 +75,13 @@ test("a request stays pending before review and the claimed Player keeps match h
   await signInAsClaimRequester(page);
   await page.goto(`/?join=${encodeURIComponent(claimClubId)}`);
 
+  await expectCurrentUi(page);
   const joinDialog = page.getByRole("dialog", { name: "Join a club" });
   await expect(joinDialog.getByRole("heading", { name: "E2E Claim Club" })).toBeVisible();
   await expect(joinDialog.getByText("Your account already has club access.")).toBeVisible();
   await joinDialog.getByRole("button", { name: "Yes, find my profile" }).click();
   await joinDialog.getByRole("button", { name: /Claim Candidate/ }).click();
-  await expect(joinDialog.getByRole("button", { name: /Claim Candidate/ })).toContainText(/1\s+match(?:es)?/);
+  await expect(joinDialog.getByRole("status", { name: "Selected player" })).toContainText(/1\s+match(?:es)?/);
   await joinDialog.getByRole("button", { name: "Send request", exact: true }).click();
   await expect(joinDialog.getByText("Waiting for admin approval")).toBeVisible();
   await expect(joinDialog.getByText(/An admin will review your request/)).toBeVisible();
@@ -126,7 +128,7 @@ test("a request stays pending before review and the claimed Player keeps match h
   const playerProfile = page.locator(".player-profile");
   await expect(playerProfile.getByRole("heading", { name: "Your latest session" })).toBeVisible();
   await expect(playerProfile.locator(".profile-latest")).toContainText("Admission History Session");
-  await expect(playerProfile.locator(".profile-activity-totals")).toContainText("1 sessions · 1 matches");
+  await expect(playerProfile.locator(".profile-activity-totals")).toContainText("1 session · 1 match");
   await expect(page.getByRole("heading", { name: "Player preferences" })).toHaveCount(0);
   await expect(page.getByLabel("Mixed-pairing level", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Account settings", exact: true }).click();

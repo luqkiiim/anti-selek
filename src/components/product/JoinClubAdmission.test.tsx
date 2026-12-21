@@ -271,12 +271,23 @@ describe("JoinClubAdmission", () => {
     expect(container.textContent).not.toContain("Have you played with this club before?");
   });
 
-  it("invalidates the selected existing profile as the search query changes", async () => {
-    await openSheet(); await act(async () => button(container, "Yes, find my profile").click());
+  it("shows only the chosen player until Change player and submits the replacement", async () => {
+    discovery.players.push({ id: "player-2", name: "Ari Lee" });
+    await openSheet();
+    await act(async () => button(container, "Yes, find my profile").click());
+    await type("Search by name", "Ari");
     await act(async () => button(container, "Ari Tan").click());
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Ari Tan");
+    expect(container.querySelector('input[placeholder="Player name"]')).toBeNull();
+    expect(container.textContent).not.toContain("Ari Lee");
     expect(button(container, "Send request").disabled).toBe(false);
-    await type("Search by name", "Different");
+
+    await act(async () => button(container, "Change player").click());
     expect(container.querySelector(".sheet-footer")).toBeNull();
+    expect(container.querySelector<HTMLInputElement>('input[placeholder="Player name"]')?.value).toBe("Ari");
+    await act(async () => button(container, "Ari Lee").click());
+    await act(async () => button(container, "Send request").click());
+    expect(submitted).toMatchObject({ kind: "EXISTING_PLAYER", requestedPlayerId: "player-2" });
   });
 
   it("checks the currently entered name with a safe query limit and preserves the form on advisory failures", async () => {

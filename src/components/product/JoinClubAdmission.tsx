@@ -2,7 +2,7 @@
 
 import { DisclosureSummary } from "./DisclosureSummary";
 import { useEffect, useRef, useState } from "react";
-import { CaretLeft } from "@phosphor-icons/react";
+import { CaretLeft, CheckCircle } from "@phosphor-icons/react";
 import { parseClubInviteInput } from "@/lib/clubInvite";
 import { Avatar, ErrorText, Sheet } from "./Primitives";
 import { api, ApiError } from "./api";
@@ -120,11 +120,12 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
   }, [open]);
 
   const duplicateClubId = discovery?.club.id;
+  const duplicateQuery = accountName.trim().slice(0, 64);
   const duplicateLocked = discovery?.requiresJoinCode || discovery?.identityReviewRequired;
   useEffect(() => {
     const controller = new AbortController();
     setDuplicates([]); setDuplicateError(""); setDuplicateSearching(false);
-    const q = accountName.trim().slice(0, 64);
+    const q = duplicateQuery;
     if (!open || mode !== "new" || !duplicateClubId || duplicateLocked || !accountReady || !q) return () => controller.abort();
     setDuplicateSearching(true);
     const timer = setTimeout(async () => {
@@ -148,7 +149,7 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
       } finally { if (!controller.signal.aborted) setDuplicateSearching(false); }
     }, 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [open, mode, duplicateClubId, duplicateLocked, accountName, accountReady]);
+  }, [open, mode, duplicateClubId, duplicateLocked, duplicateQuery, accountReady]);
 
   async function verifyEntry() {
     if (!discovery) return;
@@ -281,15 +282,32 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
             </div>
           </> : mode === "existing" ? <>
             <button type="button" className="secondary admission-back" onClick={() => { setMode("start"); setError(""); }}><CaretLeft size={18} aria-hidden="true" />Back</button>
-            <h3>Find your Player profile</h3>
-            <form className="admission-search" onSubmit={event => { event.preventDefault(); void loadClub(discovery.club.id, query, "existing"); }}>
-              <label className="field-label">Search by name<input value={query} maxLength={64} onChange={event => { setQuery(event.target.value); setSelection(null); requestVersion.current += 1; setBusy(false); }} placeholder="Player name" /></label>
-              <button className="secondary" type="submit" disabled={busy}>{busy ? "Searching…" : "Search"}</button>
-            </form>
-            {!!discovery.players.length && <div className="admission-player-list" aria-label="Unclaimed Player profiles in this club">{discovery.players.map(player => <PlayerChoice key={player.id} player={player} selected={selection?.id === player.id} detail={playerMeta(player)} onClick={() => setSelection({ id: player.id, kind: "EXISTING_PLAYER" })} />)}</div>}
-            {!discovery.players.length && <p className="admission-empty">No unclaimed Player profiles match this search. If your profile is missing or already claimed, ask the admin to help connect it.</p>}
+            {selectedPlayer ? <>
+              <div className="admission-selection-heading">
+                <h3>Selected player</h3>
+                <button type="button" className="text-button" onClick={() => { setSelection(null); setError(""); }}>Change player</button>
+              </div>
+              <div className="admission-player-choice selected" role="status" aria-label="Selected player">
+                <PlayerDetails player={selectedPlayer} />
+                <CheckCircle size={26} weight="fill" aria-hidden="true" />
+              </div>
+            </> : <>
+              <h3>Find your Player profile</h3>
+              <form className="admission-search" onSubmit={event => { event.preventDefault(); void loadClub(discovery.club.id, query, "existing"); }}>
+                <label className="field-label">Search by name<input value={query} maxLength={64} onChange={event => { setQuery(event.target.value); requestVersion.current += 1; setBusy(false); }} placeholder="Player name" /></label>
+                <button className="secondary" type="submit" disabled={busy}>{busy ? "Searching…" : "Search"}</button>
+              </form>
+              {!!discovery.players.length && <div className="admission-player-list" aria-label="Unclaimed Player profiles in this club">{discovery.players.map(player => <PlayerChoice key={player.id} player={player} onClick={() => setSelection({ id: player.id, kind: "EXISTING_PLAYER" })} />)}</div>}
+              {!discovery.players.length && <p className="admission-empty">No unclaimed Player profiles match this search. If your profile is missing or already claimed, ask the admin to help connect it.</p>}
+            </>}
             {accountReady && (!accountDetailsComplete || profileIncomplete) && <p className="muted">Complete your saved account name and gender before sending this request.</p>}
-            <details className="admission-note"><DisclosureSummary>Add note (optional)</DisclosureSummary><label className="field-label">Note for the admin<textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} /></label></details>
+            <details className="admission-note">
+              <DisclosureSummary>Add note (optional)</DisclosureSummary>
+              <label className="field-label">Note for the admin
+                <textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)}
+                  onFocus={event => event.currentTarget.scrollIntoView({ block: "nearest" })} />
+              </label>
+            </details>
           </> : <>
             <button type="button" className="secondary admission-back" onClick={() => { setMode("start"); setError(""); }}><CaretLeft size={18} aria-hidden="true" />Back</button>
             <h3>Request a new Player profile</h3>
@@ -298,7 +316,7 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
             {accountReady && (!accountDetailsComplete || profileIncomplete) && <div className="admission-status"><strong>Complete your account details</strong><p>Add your name and gender in your account before requesting a new Player profile.</p></div>}
             {duplicateSearching && <p role="status">Checking matching profiles…</p>}
             <ErrorText error={duplicateError} />
-            {!!duplicates.length && <section className="admission-duplicates"><h4>Could one of these profiles be yours?</h4><p className="muted">These unclaimed profiles match your account name. Connect yours to keep your match history, or continue with a new profile if none represents you.</p>{duplicates.map(player => <PlayerChoice key={player.id} player={player} selected={selection?.id === player.id} detail={playerMeta(player)} onClick={() => { setDiscovery(current => current ? { ...current, players: duplicates } : current); setMode("existing"); setSelection({ id: player.id, kind: "EXISTING_PLAYER" }); }} />)}</section>}
+            {!!duplicates.length && <section className="admission-duplicates"><h4>Could one of these profiles be yours?</h4><p className="muted">These unclaimed profiles match your account name. Connect yours to keep your match history, or continue with a new profile if none represents you.</p>{duplicates.map(player => <PlayerChoice key={player.id} player={player} onClick={() => { setDiscovery(current => current ? { ...current, players: duplicates } : current); setQuery(duplicateQuery); setMode("existing"); setSelection({ id: player.id, kind: "EXISTING_PLAYER" }); }} />)}</section>}
             <p className="muted">Your new Player profile uses your account name and gender. Match history stays separate for this club.</p>
             <details className="admission-note"><DisclosureSummary>Add note (optional)</DisclosureSummary><label className="field-label">Note for the admin<textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} /></label></details>
           </>}
@@ -318,10 +336,16 @@ export function JoinClubAdmission({ open, initialValue, accountName, accountGend
   </Sheet>;
 }
 
-function PlayerChoice({ player, selected, detail, onClick }: { player: AdmissionCandidate; selected: boolean; detail: string; onClick: () => void }) {
-  return <button type="button" className="admission-player-choice" aria-pressed={selected} onClick={onClick}>
+function PlayerDetails({ player }: { player: AdmissionCandidate }) {
+  return <>
     <Avatar name={player.name} url={player.avatarUrl} />
-    <span><strong>{player.name}</strong><small>{detail}{player.lastPlayedAt ? ` · last played ${formatProfileDate(player.lastPlayedAt)}` : ""}</small></span>
-    <b>{selected ? "Selected" : "This is me"}</b>
+    <span><strong>{player.name}</strong><small>{playerMeta(player)}{player.lastPlayedAt ? ` · last played ${formatProfileDate(player.lastPlayedAt)}` : ""}</small></span>
+  </>;
+}
+
+function PlayerChoice({ player, onClick }: { player: AdmissionCandidate; onClick: () => void }) {
+  return <button type="button" className="admission-player-choice" onClick={onClick}>
+    <PlayerDetails player={player} />
+    <b>This is me</b>
   </button>;
 }

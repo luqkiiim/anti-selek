@@ -224,7 +224,28 @@
   color: #291440;
   text-align: left;
 }
-.admission-player-choice[aria-pressed="true"],
+.admission-selection-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.admission-selection-heading .text-button {
+  padding-inline: 0;
+  font-size: 14px;
+}
+.admission-player-choice.selected {
+  border: 2px solid #7040cf;
+  background: #f6f0fc;
+}
+.admission-player-choice.selected > svg {
+  flex-shrink: 0;
+  color: #7040cf;
+}
+.admission-player-choice.selected strong {
+  font-size: 16px;
+}
 .admission-owned-choice.selected {
   border-color: #a989d0;
   background: #f6f0fc;
