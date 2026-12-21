@@ -10,7 +10,15 @@ The opening case stops after 32 completions. The late case adds the two players
 after the fourth completion and stops after 40. Both use four courts and
 simulated match timing. Keep input and output files under protected `private/`.
 
-## Refined Club Play
+## Joint selection
+
+For the middle-ground settings, the 26 default scenarios with seeds 1, 4729 and 104729 produced 78 sessions and 2,123 court checks. The independent replay found no fairness or balance violations. No selection failed or timed out.
+
+A separate fixed-rating replay used three courts and 30 matches over two hours with either 11 men and 11 women or 15 men and 8 women. All 480 full-attendance sessions reproduced the prototype’s assignments. Everyone played five or six games in 477 sessions. In the other three, at least one player played four.
+
+In 480 additional sessions, two players joined at minute 20 and a third took a 20-minute break at the first opportunity from minute 40. The two lowest-rated players swapped the late and break roles. All continuously available players had five or six starts. Late arrivals had four or five starts. Players taking a break had three to six starts. These are simulation results, not guarantees for live sessions.
+
+## Previous per-court selection
 
 Run `npm run benchmark:club-play -- --policies=club-play --seeds=1,4729,104729` to exercise the synthetic scenarios. The runner supplies the simulated clock and a repeatable session ID. For each new selection or reservation it independently enumerates legal teams in court order, checks the team gap and projected start limit, and verifies that the chosen split qualified. The queue activates as displayed if all four players remain available.
 

@@ -1,6 +1,7 @@
 import { MixedSide, SessionBalanceMetric, SessionMode } from "@/types/enums";
 import { getExactPartitionKey } from "../v3/rematch";
 import { getDoublesPartitions, hasLegalEffectiveMixedSides } from "./balance";
+import { chooseClubPlayBatch } from "./clubPlayBatch";
 import { buildClubPlayCompatibilityScorer } from "./clubPlayCompatibility";
 import { buildClubPlayDistributionTargets, type ClubPlayDistributionSnapshot } from "./clubPlayDistribution";
 import { buildClubPlayRotation } from "./clubPlayRotation";
@@ -93,6 +94,23 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
   // Keep the existing match-type snapshot for history and reports only.
   const snapshot = mixed ? buildClubPlayDistributionTargets(players) : undefined;
   const selections: LadderSingleCourtSelection<Player>[] = [];
+  function record(best: Candidate<Player>, bestBalanceGap: number, allowedBalanceGap: number, maxStarts: number) {
+    const { partition, ids, players: chosen, gap, projectedStarts } = best;
+    const groupingSummary = buildLevelGrouping(chosen);
+    selections.push({
+      ids, players: chosen, partition, groupingSummary, restSummary: buildRestSummary(chosen),
+      balanceGap: gap, strengthGap: gap, pointDiffGap: 0, randomScore: 0,
+      clubPlayContext: { allowedBalanceGap, maxStarts },
+      clubPlayDiagnostics: {
+        metric: SessionBalanceMetric.RATING, levelSpread: groupingSummary.maxLadderGap,
+        matchType: best.skill.matchType, compatibility: best.skill.worst,
+        clubPlayMatchType: snapshot?.(partition, best.skill.matchType), clubPlayOrder: selections.length,
+        balanceGap: gap, bestBalanceGap, allowedBalanceGap, ceilingFeasible: bestBalanceGap <= NORMAL_BALANCE_GAP,
+        maxStarts, projectedStarts, baselineCertified: true, searchLimitReached: false, fallback: "none",
+      },
+    });
+  }
+
   let branches = 0;
   for (let index = 0; index < courtCount; index++) {
     let bestBalanceGap = Infinity;
@@ -141,11 +159,20 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
     const maxStarts = selectionContext?.maxStarts ?? Math.max(fairShare, minimumStarts);
     const priority = new Map(available.map((p) => [p.userId,
       rotation.priority(p, options.respectPlayerRest !== false) + 0.65 * Math.log1p(supply.get(p.userId) ?? 0)]));
+    // Score the whole batch against a single snapshot. A bit per available
+    // player lets us reject overlapping courts without allocating sets.
+    const joint = index === 0 && courtCount >= 2 && courtCount <= 3 && available.length <= 30 &&
+      !locked.size && !selectionContext && bestBalanceGap <= NORMAL_BALANCE_GAP;
+    const caps = joint ? Array.from({ length: courtCount }, (_, i) =>
+      Math.ceil((rotation.totalStarts() + 4 * (i + 1)) / roster.length)) : [];
+    const bits = new Map(joint ? available.map((p, i) => [p.userId, 1 << i] as const) : []);
+    const groups = new Map<number, { mask: number; score: number; candidate: Candidate<Player> }>();
+    const scoreLimit = joint ? Math.max(maxStarts, caps[courtCount - 1] + 1) : maxStarts;
     let best: Candidate<Player> | undefined;
     let lowest = Infinity;
     for (const [i, candidate] of candidates.entries()) {
       if (i % 64 === 0 && expired()) return empty(true);
-      if (candidate.gap > allowedBalanceGap || candidate.projectedStarts > maxStarts) continue;
+      if (candidate.gap > allowedBalanceGap || candidate.projectedStarts > scoreLimit) continue;
       const { partition, ids, skill: { fit, matchType, loads, courtCost } } = candidate;
       let score = Math.min(MAX_SKILL_COST, 1.5 * fit) + balanceCost(candidate.gap) + courtCost;
       if (rotation.seen.has(getExactPartitionKey(partition))) score += 2;
@@ -154,24 +181,50 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
           score += priority.get(id)! + rotation.variety(id, team[k ^ 1], ids, matchType, loads[ids.indexOf(id)]);
         }
       }
-      if (score < lowest) { best = candidate; lowest = score; }
+      if (candidate.projectedStarts <= maxStarts && score < lowest) { best = candidate; lowest = score; }
+      if (joint) {
+        // Other courts only depend on who is seated, so keep the best split.
+        const mask = ids.reduce((value, id) => value | bits.get(id)!, 0);
+        if (score < (groups.get(mask)?.score ?? Infinity)) groups.set(mask, { mask, score, candidate });
+      }
     }
     if (expired()) return empty(true);
     if (!best) return empty();
-    const { partition, ids, players: chosen, gap, projectedStarts } = best;
-    const groupingSummary = buildLevelGrouping(chosen);
-    selections.push({
-      ids, players: chosen, partition, groupingSummary, restSummary: buildRestSummary(chosen),
-      balanceGap: gap, strengthGap: gap, pointDiffGap: 0, randomScore: 0,
-      clubPlayContext: { allowedBalanceGap, maxStarts },
-      clubPlayDiagnostics: {
-        metric: SessionBalanceMetric.RATING, levelSpread: groupingSummary.maxLadderGap,
-        matchType: best.skill.matchType, compatibility: best.skill.worst,
-        clubPlayMatchType: snapshot?.(partition, best.skill.matchType), clubPlayOrder: index,
-        balanceGap: gap, bestBalanceGap, allowedBalanceGap, ceilingFeasible: bestBalanceGap <= NORMAL_BALANCE_GAP,
-        maxStarts, projectedStarts, baselineCertified: true, searchLimitReached: false, fallback: "none",
-      },
-    });
+    if (joint) {
+      const branchLimit = options.searchLimits?.maxBranches ?? Infinity;
+      let exhausted = false;
+      const batch = chooseClubPlayBatch([...groups.values()], caps,
+        (cap, seats) => canFill(available.filter((p) => p.effectiveMatchCount < cap), seats, []),
+        (visits) => {
+          exhausted = branches + visits > branchLimit || (visits % 1024 === 0 && !!expired());
+          return exhausted;
+        });
+      if (exhausted || expired()) return empty(true);
+      if (batch) {
+        // Retain the same per-court admission checks and diagnostics as a
+        // single start, including when busy players make a limit unattainable.
+        const used = new Set<string>();
+        for (const [i, court] of batch.entries()) {
+          let gap = Infinity, minimum = Infinity;
+          for (const candidate of candidates) {
+            if (candidate.gap > allowedBalanceGap || candidate.ids.some((id) => used.has(id))) continue;
+            gap = Math.min(gap, candidate.gap);
+            minimum = Math.min(minimum, candidate.projectedStarts);
+          }
+          const limit = Math.max(caps[i], minimum);
+          if (court.projectedStarts > limit) break;
+          record(court, gap, allowedBalanceGap, limit);
+          for (const id of court.ids) used.add(id);
+        }
+        if (expired()) return empty(true);
+        if (selections.length === courtCount) {
+          return { selection: summarizeSkillBatch(selections), debug: { baselineCertified: true, searchLimitReached: false } };
+        }
+        selections.length = 0;
+      }
+    }
+    record(best, bestBalanceGap, allowedBalanceGap, maxStarts);
+    const { ids } = best;
     rotation.reserve(ids);
     for (const id of ids) locked.delete(id);
     available = available.filter((p) => !ids.includes(p.userId));

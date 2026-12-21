@@ -111,7 +111,7 @@ export function buildClubPlayRotation(
     // Ease courtmate repeats near the player's level while still rotating partners.
     const repeatWeight = 1 - 0.8 * Math.exp(-((load / 190) ** 2));
     return 0.65 * (partners.get(partner) ?? 0) + 0.16 * repeats * repeatWeight +
-      1.5 * Math.log((same + 1) / (past.length + 1)) + (type === "MIXED" ? 1 : 0) +
+      1.5 * Math.log((same + 1) / (past.length + 1)) + (type === "MIXED" ? 0.6 : 0) +
       0.25 * similar / Math.max(1, past.length);
   }
 

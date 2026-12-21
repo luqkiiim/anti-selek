@@ -36,7 +36,7 @@ export function buildClubPlayCompatibilityScorer(
     });
     // Prefer close same-side or Open courts, with no hard cutoff on the spread.
     const spread = (high - low) / COURT_SPREAD_SCALE;
-    const courtCost = preference * (matchType === "MIXED" ? 3 : -7 * Math.exp(-(spread ** 4)));
+    const courtCost = preference * (matchType === "MIXED" ? 3 : -5.5 * Math.exp(-(spread ** 4)));
     return { matchType, loads, worst, fit: worst + total / 4, courtCost };
   }
   return { score, sides };

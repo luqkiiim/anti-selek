@@ -50,6 +50,46 @@ describe("Club Play selection", () => {
     expect(result.selection?.maxBalanceGap).toBe(0);
   });
 
+  it("reconsiders the best single court when it would strand an unbalanced third court", () => {
+    const players = roster([630, 650, 670, 730, 750, 840, 880, 1100, 1150, 1200, 1220, 1290]);
+    const single = findBestClubPlayBatchSelection(players, { courtCount: 1 }).selection!.selections[0];
+    // Taking these four leaves 1200 with a partner of at least 630 against
+    // opponents of at most 880 and 840. Even the best split is 55 points off.
+    expect(single.players.map((p) => p.strength).sort((a, b) => a - b)).toEqual([1100, 1150, 1220, 1290]);
+
+    const batch = findBestClubPlayBatchSelection(players, { courtCount: 3 }).selection!;
+    expect(batch.maxBalanceGap).toBeLessThanOrEqual(50);
+    expect(batch.selections.flatMap((court) => court.ids).sort()).toEqual(players.map((p) => p.userId).sort());
+    expect(batch.selections.map((court) => court.clubPlayDiagnostics?.clubPlayOrder)).toEqual([0, 1, 2]);
+  });
+
+  it("protects both courts' turns when a late player and a returning player rejoin at the median", () => {
+    const players = roster(Array(12).fill(1000));
+    const [late, returning, paused, busy, ...waiting] = players;
+    const entry = new Date(30_000);
+    Object.assign(late, { joinedAt: entry, availableSince: entry, matchmakingBaseline: 2 });
+    Object.assign(returning, { ladderEntryAt: entry, availableSince: entry, matchesPlayed: 1, matchmakingBaseline: 2 });
+    paused.isPaused = true;
+    busy.isBusy = true;
+    busy.matchesPlayed = 2;
+    for (const p of waiting) p.matchesPlayed = 1;
+
+    const choose = () => findBestClubPlayBatchSelection(players, { courtCount: 2 }).selection!.selections;
+    const batch = choose();
+    expect(batch.flatMap((court) => court.ids).sort()).toEqual(waiting.map((p) => p.userId).sort());
+    expect(batch.map((court) => court.clubPlayContext?.maxStarts)).toEqual([2, 2]);
+
+    // Once the others catch up, both arrivals can play without counting
+    // games missed before joining or on break as actual starts.
+    for (const p of waiting) p.matchesPlayed++;
+    waiting[0].isBusy = waiting[1].isBusy = true;
+    const next = choose().flatMap((court) => court.ids);
+    expect(next).toEqual(expect.arrayContaining([late.userId, returning.userId]));
+    expect(next).not.toContain(paused.userId);
+    expect(next).not.toContain(busy.userId);
+    expect([late.matchesPlayed, returning.matchesPlayed]).toEqual([0, 1]);
+  });
+
   it("rotates repeated courtmates when a nearby balanced batch is available", () => {
     const players = roster([950, 960, 970, 980, 1000, 1010, 1020, 1030]);
     const options = { courtCount: 2, sessionMode: SessionMode.MEXICANO };

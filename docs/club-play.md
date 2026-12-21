@@ -4,13 +4,15 @@ Club Play aims to give everyone a fair number of games, mostly with people near 
 
 ## Choosing a court
 
-The selector fills open courts one at a time. Each choice removes those four players from consideration and counts their starts before picking the next court. It uses no forecast of future court availability or session length.
+When two or three courts open together, Club Play scores possible games against the same pool of available players. It compares complete sets of games so that a good first choice can give way to a better outcome across all courts. Each person can play on only one court. The selector checks each court’s turn and balance limits in order before accepting the set.
+
+Single courts, batches larger than three courts, more than 30 available players and host-locked selections use the per-court search. It also handles cases where the joint search cannot find a complete balanced set within its work limit. The shared request deadline still applies. Neither search predicts future court openings or session length.
 
 1. Consider available players in a single pool. Mixed uses the effective Higher and Lower pairing sides, including overrides. Both teams must have the same side composition. Open allows any two pairs.
 2. Keep splits with a gap of at most 50 points between team averages, using raw ratings. If none qualify, keep the closest legal splits. Host locks and exclusions still apply.
 3. Divide the active roster's total effective starts plus four by the active player count and round up. Normally no selected player can exceed that number after the game starts. If every balanced option exceeds it, use the smallest achievable limit. Players on court count toward the average but cannot be picked twice.
 4. Prefer players who have played less, waited through more completed games or repeatedly fallen behind the session average. Someone with few comfortable options gets extra consideration when one appears. A small draw based on the session ID makes retries stable and varies who goes first.
-5. Compare raw ratings across all four players, including in mixed games. A large step up costs more than the same step down. Cap the skill penalty at 36 so extreme ratings cannot overwhelm waiting priority. Prefer close same-side and Open games. This preference fades as the four ratings spread out, and the extra preference over mixed games scales down when the whole active roster spans fewer than 320 points.
+5. Compare raw ratings across all four players, including in mixed games. A large step up costs more than the same step down. Cap the skill penalty at 36 so extreme ratings cannot overwhelm waiting priority. Close same-side and Open games receive a bonus of up to 5.5 points. Mixed games carry a cost of 3 points per court and 0.6 per player. This preference fades as the four ratings spread out, and the extra preference over mixed games scales down when the whole active roster spans fewer than 320 points.
 6. Discourage exact rematches and repeated partners. The penalty for sharing a court again is smaller when the other three players average near a player's rating. Repeating the same type of doubles or the same difficulty becomes less attractive. There are no individual game-type quotas or scheduled play-up games. Stored match-type targets are for reporting only.
 
 ## Waiting turns
