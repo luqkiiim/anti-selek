@@ -11,7 +11,7 @@ import {
   PencilSimple,
   Trophy,
 } from "@phosphor-icons/react";
-import { parseGameScores, resolveMatchResult, resolveMatchScoreInput } from "@/lib/matchRules";
+import { parseGameScores, resolveMatchResult, resolveMatchScoreInput, isValidMatchScore, MATCH_SCORE_ERROR_MESSAGE, SERIES_SCORE_ERROR_MESSAGE } from "@/lib/matchRules";
 import { getMatchmakingStyleLabel } from "@/lib/sessionSettings";
 import { SessionMatchmakingStyle } from "@/types/enums";
 import { ErrorText, Sheet } from "./Primitives";
@@ -230,7 +230,7 @@ export default function SessionMatchHistory({
       : { method: "POST" };
     if (draft.kind === "correct" && draft.match.scoringFormat === "BEST_OF_THREE") {
       const gameScores=gameDraft.map(([a,b])=>({team1Score:Number(a),team2Score:Number(b)}));
-      if (gameDraft.some(game=>game.some(score=>!score.trim())) || !resolveMatchScoreInput({scoringFormat:"BEST_OF_THREE",gameScores})) {setActionError("Record a 2–0 or 2–1 result with unequal, nonnegative whole scores.");return;}
+      if (gameDraft.some(game=>game.some(score=>!score.trim())) || !resolveMatchScoreInput({scoringFormat:"BEST_OF_THREE",gameScores})) {setActionError(SERIES_SCORE_ERROR_MESSAGE);return;}
       url=`/api/matches/${encodeURIComponent(draft.match.id)}/correction`;
       options={method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameScores,scoreRevision:draft.match.scoreRevision})};
     } else if (draft.kind === "correct") {
@@ -253,6 +253,10 @@ export default function SessionMatchHistory({
       }
       if (team1Score === team2Score) {
         setActionError("One team must have a higher score.");
+        return;
+      }
+      if (!isValidMatchScore(team1Score, team2Score)) {
+        setActionError(MATCH_SCORE_ERROR_MESSAGE);
         return;
       }
       if (

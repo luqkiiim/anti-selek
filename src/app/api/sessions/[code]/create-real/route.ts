@@ -511,7 +511,7 @@ export async function POST(
           )
         : createdSession.players;
 
-    const players = await withSessionProfileRatings(prisma, createdSession, legacyPlayers);
+    const players = await withSessionProfileRatings(prisma, createdSession, legacyPlayers, { displayGuestRatings: true });
 
     return sportingJson({
       ...createdSession,

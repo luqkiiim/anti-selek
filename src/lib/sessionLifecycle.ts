@@ -1,3 +1,4 @@
+import { isIndividualResult, promotedGuests, promotedTeamChanges } from "@/lib/individualRatingHistory";
 import { assertSelectedProfileLedger } from "@/lib/matchCompletion";
 import type { Prisma } from "@prisma/client";
 
@@ -119,16 +120,20 @@ export async function reverseSessionEloChanges(
     return 0;
   }
   if (policy?.ratingPolicyVersion === 2) {
-    for (const match of completedMatches) await assertSelectedProfileLedger(tx, sessionId, [match.team1Player1Id, match.team1Player2Id, match.team2Player1Id, match.team2Player2Id], ledgerAdjustments.filter(a => a.matchId === match.id));
+    for (const match of completedMatches) await assertSelectedProfileLedger(tx, sessionId, [match.team1Player1Id, match.team1Player2Id, match.team2Player1Id, match.team2Player2Id], ledgerAdjustments.filter(a => a.matchId === match.id), isIndividualResult(match) ? { clubId } : undefined);
   }
+  const promoted = policy?.ratingPolicyVersion === 2
+    ? await promotedGuests(tx, sessionId, collectGuestUserIds(sessionPlayers)) : new Map<string, string>();
+  const balanceChanges = [...ledgerAdjustments, ...completedMatches.flatMap(m => promotedTeamChanges(m, promoted))];
   const reversedPlayerKeys = new Set<string>();
 
-  if (ledgerAdjustments.length > 0) {
+  if (balanceChanges.length > 0) {
     const reverseDeltaByClubAndUserId = new Map<
       string,
       { clubId: string; playerId: string; delta: number }
     >();
-    for (const adjustment of ledgerAdjustments) {
+    for (const adjustment of balanceChanges) {
+      if (isGuestByUserId.get(adjustment.playerId) && promoted.get(adjustment.playerId) !== adjustment.clubId) continue;
       const key = `${adjustment.clubId}:${adjustment.playerId}`;
       const current = reverseDeltaByClubAndUserId.get(key) ?? {
         clubId: adjustment.clubId,

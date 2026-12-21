@@ -264,14 +264,13 @@ Legacy removal checklist for the future sunset phase:
 
 ### Rating updates
 
-- Ratings update when results are finalized, including auto-approved results
-- Base rating is `1000`
-- K-factor is `32`
-- Team rating uses the average of both teammates
-- Margin of victory affects the rating delta
-- Both teammates receive the same rating delta
-- Guest participation reduces rating impact through a multiplier
-- In clubs, persistent ratings are stored on `ClubMember.elo`
+- Current club sessions update ratings when a rated result is finalized. Test and unrated games do not affect ratings or confidence. Session points remain separate.
+- A guest starts at 1000 unless an admin enters a starting rating. Matchmaking, scoring and promotion use that seed plus the guest’s earned changes. No guest or matchmaking-mode discount applies.
+- The two team averages determine Elo win probability. Individual adjustments use each player’s rated club history. The first five matches are provisional. Base K is 48 for matches 1–5, 40 for 6–15, 28 for 16–40 and 20 thereafter. Limited partner/opponent variety and inactivity increase sensitivity, up to 48. Inactivity leaves the rating itself intact.
+- A win never loses rating and a loss never gains it. A narrow favourite win can move neither side. Margin uses each game's signed rally share, averaged once per series. The bonus is capped at 35%. Games ending below 11 have reduced weight. New game scores allow flexible targets and extended deuce with a maximum 30-point lead.
+- Profile confidence estimates how established the rating is from match volume, variety and recency. It is not a forecast of winning. Partners can move by different amounts, so individual changes need not sum to zero.
+- A completed rated, non-test result under the selected-profile policy uses four MatchEloAdjustment rows and two null team changes. Each row records the player's club, before rating, change and after rating. Member balances live on ClubMember.elo. Guest rows contribute to their earned rating without changing the seed.
+- No backfill or schema migration is required. Older team results retain numeric team changes and replay using the original rules during a correction. Legacy sessions with the older identity policy still use team ratings. Preserve the individual records during export or recovery.
 
 Note: user-facing copy says `rating` or `Ratings`, but some internal code and database fields still use `elo`.
 

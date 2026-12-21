@@ -26,7 +26,7 @@ import { useScrollRestoration } from "@/components/app/useScrollRestoration";
 
 const AccountSettings = dynamic(() => import("./AccountSettings").then(module => module.AccountSettings));
 export type MemberProfileResponse = {
-  user: { id: string; name: string; avatarUrl?: string | null; elo: number };
+  user: { id: string; name: string; avatarUrl?: string | null; elo: number; ratingConfidence?: { provisional: boolean; percent: number; matches: number } };
   profile?: MemberProfileData;
   context?: { rankContext?: ProfileClubRankWindow };
 };
@@ -43,6 +43,7 @@ export function PlayerProfilePage({ clubId, clubName, member, isSelf, canEdit = 
   const pins = useClubResource<PublicAchievementCollection>(isSelf ? null : `/api/clubs/${encodeURIComponent(clubId)}/achievements?userId=${encodeURIComponent(member.id)}${globalView ? "&view=global" : ""}`);
   const data = resource.data?.profile;
   const user = resource.data?.user;
+  const confidence = user?.ratingConfidence;
   const ownerName = user?.name ?? member.name;
   const rank = resource.data?.context?.rankContext;
   const currentRank = rank ? rank.currentRank : member.currentRank;
@@ -54,7 +55,7 @@ export function PlayerProfilePage({ clubId, clubName, member, isSelf, canEdit = 
   return <article className="player-profile" aria-label={`${member.name}’s club profile`}>
     <header className="player-profile-identity">{!isSelf && <span className="eyebrow">{clubName}</span>}{isSelf ? <button className="profile-account-button" aria-label="Account settings" disabled={!canEdit} onClick={() => setAccountOpen(true)}><Avatar large name={user?.name ?? member.name} url={user?.avatarUrl ?? member.avatarUrl} />{canEdit && <span className="profile-edit-badge" aria-hidden="true"><PencilSimple size={15} weight="bold" /></span>}</button> : <Avatar large name={user?.name ?? member.name} url={user?.avatarUrl ?? member.avatarUrl} />}<h1>{user?.name ?? member.name}</h1>{!isSelf && <span className="player-profile-membership">{member.status === "CORE" ? "Core member" : "Occasional member"}</span>}</header>
       <div className="player-standing profile-overview-stats">
-        <div><span>Club rating</span><strong>{user?.elo ?? member.elo}</strong></div>
+        <div><span>Club rating</span><strong>{user?.elo ?? member.elo}</strong>{confidence && <small>{confidence.provisional ? "Provisional" : confidence.percent + "% confidence"}</small>}</div>
         <div>
           <span>Club rank</span><strong>{currentRank ? `#${currentRank}` : "—"}</strong>
           {currentRank && previousRank ? <small className={rankDelta && rankDelta > 0 ? "positive" : rankDelta && rankDelta < 0 ? "negative" : undefined}>
@@ -77,7 +78,7 @@ export function PlayerProfilePage({ clubId, clubName, member, isSelf, canEdit = 
       <ProfileRecords records={data.records} onOpenSession={setRecap} />
       <ProfileActivityHistory key={member.id} profile={data} ownerName={ownerName} onOpen={setRecap} onOpenMatch={setMatch} />
     </>}
-    <details className="profile-rating-help"><DisclosureSummary>How ratings work</DisclosureSummary><p>Ratings and ranks belong to this club. Match results change your rating; manual adjustments are marked separately. Achievements are separate from matchmaking ratings.</p></details>
+    <details className="profile-rating-help"><DisclosureSummary>How ratings work</DisclosureSummary><p>Ratings and ranks belong to this club. Team strength and the share of points won affect each result. A win can’t lower your rating and a loss can’t raise it. Manual adjustments are marked separately.</p><p>Your first five rated matches are provisional. Confidence reflects how often and recently you play and the variety of partners and opponents. Players with less history can move more after the same match.</p></details>
     {isSelf && accountOpen && <AccountSettings disabled={!canEdit} clubContext={{ clubId, clubName, playerId: member.id, gender: member.gender, mixedSideOverride: normalizeMixedSideOverrideForGender(member.gender, member.mixedSideOverride, member.partnerPreference) }} open onClose={() => setAccountOpen(false)} onSaved={async () => { await Promise.all([resource.refresh(), onAccountSaved?.()]); }} />}
     <Sheet open={!!recap} title="Session recap" onClose={() => setRecap(null)}>{recap && <div className="profile-recap"><Avatar name={user?.name ?? member.name} url={user?.avatarUrl ?? member.avatarUrl} /><h3>{ownerName}</h3><h2>{recap.name}</h2><p className="muted">{dateLabel(recap.date)}</p><div className="player-standing"><div><span>Result</span><strong>{recap.wins}W · {recap.losses}L</strong></div><div><span>Rating change</span><strong>{(recap as RecordedSessionSummary).ratingMode === "UNRATED" ? "Unrated" : (recap as RecordedSessionSummary).ratingVerified === false ? "—" : signed(recap.ratingChange)}</strong></div></div><div className="profile-recap-matches"><ProfileMatchList matches={data?.matchHistory.filter(m => m.sessionId === recap.id) ?? []} ownerName={ownerName} onOpen={setMatch} showSession={false} /></div>{recap.id === data?.records.bestSession?.id && <details className="profile-rating-help"><DisclosureSummary>What makes this the best session?</DisclosureSummary><p>Most wins first, then win rate, point difference, games played, and most recent session to break ties.</p></details>}</div>}</Sheet>
     <ProfileMatchDetails match={match} ownerName={ownerName} onClose={() => setMatch(null)} />

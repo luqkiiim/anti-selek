@@ -384,7 +384,7 @@ function updatePlayersForCompletedMatch(
         user: {
           ...player.user,
           elo:
-            player.isGuest || isTestSession
+            isTestSession || (player.isGuest && !playerEloChangeByUserId.has(player.userId))
               ? player.user.elo
               : player.user.elo +
                 (playerEloChangeByUserId.get(player.userId) ??
@@ -402,7 +402,7 @@ function updatePlayersForCompletedMatch(
         user: {
           ...player.user,
           elo:
-            player.isGuest || isTestSession
+            isTestSession || (player.isGuest && !playerEloChangeByUserId.has(player.userId))
               ? player.user.elo
               : player.user.elo +
                 (playerEloChangeByUserId.get(player.userId) ??

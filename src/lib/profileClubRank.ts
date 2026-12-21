@@ -10,6 +10,7 @@ export interface ProfileClubRankMatch {
   team1User2Id: string;
   team2User1Id: string;
   team2User2Id: string;
+  eloAdjustments?: { playerId: string; delta: number }[];
   team1EloChange: number | null;
   team2EloChange: number | null;
 }
@@ -85,6 +86,12 @@ function rollbackRankWindow(
   resolveUserId: (userId: string) => string
 ) {
   for (const match of matchesSinceWindowStart) {
+    if (match.team1EloChange === null && match.team2EloChange === null) {
+      for (const row of match.eloAdjustments ?? []) {
+        applyRollbackDelta(previousMembersById, resolveUserId(row.playerId), row.delta);
+      }
+      continue;
+    }
     const team1Delta = match.team1EloChange ?? 0;
     const team2Delta = match.team2EloChange ?? 0;
 

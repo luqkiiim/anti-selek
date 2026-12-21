@@ -1,3 +1,4 @@
+import { getGuestRatingsByUserId } from "./guestRating";
 import { assertCollaborationPermission, isUpgradedCollaboration } from "@/lib/sessionCollaboration";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { deriveClubPairingPreferences } from "./clubPairingPreferences";
@@ -71,10 +72,15 @@ export async function getSelectedSessionSelf(db: Db, session: { id: string; club
   const ids = [...owners].filter(([, owner]) => owner === userId).map(([id]) => id);
   return ids.length === 1 ? { playerId: ids[0] } : null;
 }
-export async function withSessionProfileRatings<T extends { playerId: string; profileClubId?: string | null; isGuest?: boolean; gender?: string; partnerPreference?: string; mixedSideOverride?: string | null; player: { elo: number } }>(db: Db, session: { id?: string; clubId?: string | null; ratingPolicyVersion?: number }, players: T[]): Promise<T[]> {
+export async function withSessionProfileRatings<T extends { playerId: string; profileClubId?: string | null; isGuest?: boolean; gender?: string; partnerPreference?: string; mixedSideOverride?: string | null; player: { elo: number } }>(db: Db, session: { id?: string; clubId?: string | null; ratingPolicyVersion?: number }, players: T[], options?: { displayGuestRatings: boolean }): Promise<T[]> {
+  // Internal matchmaking reads the original guest seed and resolves it itself.
+  const guests = options?.displayGuestRatings && session.ratingPolicyVersion === 2
+    ? await getGuestRatingsByUserId(db, players.filter(p => p.isGuest)
+        .map(p => ({ userId: p.playerId, startingRating: p.player.elo })))
+    : undefined;
   const owners = players.length && session.id ? await getSessionParticipantOwners(db, { id: session.id, clubId: session.clubId }) : null;
   return Promise.all(players.map(async seat => {
-    let elo = seat.player.elo;
+    let elo = guests?.get(seat.playerId) ?? seat.player.elo;
     if (session.ratingPolicyVersion === 2 && !seat.isGuest) {
       if (!seat.profileClubId) throw new IdentityConflictError("This tournament has a player without a selected club profile. Refresh or ask an administrator to review it.");
       const member = await db.clubMember.findUnique({ where: { clubId_playerId: { clubId: seat.profileClubId, playerId: seat.playerId } }, select: { elo: true } });

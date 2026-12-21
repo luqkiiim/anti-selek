@@ -408,7 +408,7 @@ async function getSessionRoute(
             await getClubEloByUserId(sessionData.clubId, playerIds)
           )
         : sessionData.players;
-  const players = await withSessionProfileRatings(prisma, sessionData, legacyPlayers);
+  const players = await withSessionProfileRatings(prisma, sessionData, legacyPlayers, { displayGuestRatings: true });
   const eligibleProfiles = globalView || isQuickAccess ? [] : await getEligibleSessionProfiles(prisma, { userId: session.user.id, clubIds: await getAcceptedSessionClubIds(prisma, sessionData) });
   const selectedSeat = viewerOwnedPlayers.length === 1 ? viewerOwnedPlayers[0] : null;
   const selectedSelf = selectedSeat ? { ...eligibleProfiles.find(p => p.playerId === selectedSeat.playerId && (!selectedSeat.profileClubId || p.profileClubId === selectedSeat.profileClubId)), playerId: selectedSeat.playerId, profileClubId: selectedSeat.profileClubId ?? selectedSeat.representingClubId ?? (eligibleProfiles.length === 1 ? eligibleProfiles[0].profileClubId : null) } : null;

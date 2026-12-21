@@ -88,7 +88,7 @@ describe("collaboration rollback rating preservation", () => {
     // This later result is before target endedAt: the comparison must use actual result time.
     const later = await completeSession(`rated-target-${scoringFormat}-later`, context, "RATED", 1, scoringFormat, new Date("2026-10-01T10:30:00Z"));
     const targetMatch = await prisma.match.findUniqueOrThrow({ where: { id: `${target}-match` } });
-    expect(targetMatch).toMatchObject({ winnerTeam: 1, team1Score: 43, team2Score: 59, team1EloChange: 16, team2EloChange: -16 });
+    expect(targetMatch).toMatchObject({ winnerTeam: 1, team1Score: 43, team2Score: 59, team1EloChange: null, team2EloChange: null });
     const before = await ratings(context);
     const response = await rollback(target);
     expect(response.status).toBe(409);

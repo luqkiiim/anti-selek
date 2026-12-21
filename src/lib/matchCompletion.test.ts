@@ -579,7 +579,7 @@ describe("finalizeMatchResult", () => {
   });
 });
 
-describe("guest rating impact by balancing metric", () => {
+describe("legacy team ratings by balancing metric", () => {
   it.each([
     [SessionBalanceMetric.RATING, 0, 17],
     [SessionBalanceMetric.RATING, 1, 17],
@@ -953,22 +953,27 @@ describe("selected club rating policy", () => {
       { playerId: "b2", profileClubId: null, isGuest: true },
     ];
     tx.sessionPlayer.findMany.mockResolvedValue(seats);
-    const findUnique = vi.fn().mockImplementation(async ({ where }) => ({ elo: where.clubId_playerId.clubId === "club-b" ? 800 : 1400 }));
+    tx.clubMember.findMany.mockResolvedValue([
+      { clubId: "club-b", playerId: "a1", elo: 800 },
+      { clubId: "club-a", playerId: "a2", elo: 1400 },
+      { clubId: "club-b", playerId: "b1", elo: 800 },
+    ]);
     const update = vi.fn();
     const createMany = vi.fn();
-    const fullTx = { ...tx, clubMember: { ...tx.clubMember, findUnique, update }, matchEloAdjustment: { createMany } };
+    const fullTx = { ...tx, match: { ...tx.match, findMany: vi.fn().mockResolvedValue([]) },
+      clubMember: { ...tx.clubMember, update }, matchEloAdjustment: { createMany } };
     mocks.transaction.mockImplementation(callback => callback(fullTx));
     await finalizeMatchResult({ match: { ...finalizableMatch, session: { ...finalizableMatch.session, clubId: "club-a", isTest: false, ratingPolicyVersion: 2 } }, expectedStatus: MatchStatus.IN_PROGRESS, finalTeam1Score: 21, finalTeam2Score: 15 });
-    expect(createMany.mock.calls[0][0].data.map((a: { clubId: string; playerId: string }) => [a.clubId, a.playerId])).toEqual([["club-b", "a1"], ["club-a", "a2"], ["club-b", "b1"]]);
-    expect(tx.clubMember.findMany).not.toHaveBeenCalled();
+    expect(createMany.mock.calls[0][0].data.map((a: { clubId: string; playerId: string }) => [a.clubId, a.playerId])).toEqual([["club-b", "a1"], ["club-a", "a2"], ["club-b", "b1"], ["club-a", "b2"]]);
     expect(tx.offlineIdentityMember.findMany).not.toHaveBeenCalled();
     expect(tx.player.updateMany).not.toHaveBeenCalled();
     expect(tx.clubMember.updateMany).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledTimes(3);
     expect(createMany.mock.calls[0][0].data).toEqual([
-      { matchId: "match-1", clubId: "club-b", playerId: "a1", delta: 7, beforeElo: 800, afterElo: 807 },
-      { matchId: "match-1", clubId: "club-a", playerId: "a2", delta: 7, beforeElo: 1400, afterElo: 1407 },
-      { matchId: "match-1", clubId: "club-b", playerId: "b1", delta: -7, beforeElo: 800, afterElo: 793 },
+      { matchId: "match-1", clubId: "club-b", playerId: "a1", delta: 11, beforeElo: 800, afterElo: 811 },
+      { matchId: "match-1", clubId: "club-a", playerId: "a2", delta: 11, beforeElo: 1400, afterElo: 1411 },
+      { matchId: "match-1", clubId: "club-b", playerId: "b1", delta: -11, beforeElo: 800, afterElo: 789 },
+      { matchId: "match-1", clubId: "club-a", playerId: "b2", delta: -11, beforeElo: 1000, afterElo: 989 },
     ]);
   });
   it("rejects a missing selected ledger instead of falling back to the host or global rating", async () => {

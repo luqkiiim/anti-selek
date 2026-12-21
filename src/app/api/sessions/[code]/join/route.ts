@@ -326,7 +326,7 @@ export async function POST(
               await getClubEloByUserId(updatedSession.clubId, playerIds)
             )
           : updatedSession.players;
-    const players = await withSessionProfileRatings(prisma, updatedSession, legacyPlayers);
+    const players = await withSessionProfileRatings(prisma, updatedSession, legacyPlayers, { displayGuestRatings: true });
     const queuedMatch =
       sessionData.status === SessionStatus.ACTIVE
         ? await tryRebuildAutomaticQueuedMatchForSessionId(sessionData.id)

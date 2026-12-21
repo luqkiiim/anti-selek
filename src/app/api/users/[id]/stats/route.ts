@@ -1,3 +1,5 @@
+import { ratingHistoryForPlayer } from "@/lib/individualRatingHistory";
+import { ratingConfidence } from "@/lib/individualRating";
 import { canReadClubGlobally, isGlobalClubView } from "@/lib/globalClubViewer";
 import { sportingJson } from "@/lib/sportingResponse";
 import { clubGuestWhere } from "@/lib/clubGuest";
@@ -267,6 +269,7 @@ async function getUserStatsRoute(
     },
     orderBy: { completedAt: "desc" },
     include: {
+      eloAdjustments: { where: { playerId: id, ...(clubId ? { clubId } : {}) }, select: { playerId: true, clubId: true, delta: true } },
       team1Player1: { select: { id: true, name: true, avatarKey: true } },
       team1Player2: { select: { id: true, name: true, avatarKey: true } },
       team2Player1: { select: { id: true, name: true, avatarKey: true } },
@@ -288,6 +291,7 @@ async function getUserStatsRoute(
             select: {
               playerId: true,
               profileClubId: true,
+              representingClubId: true,
               isGuest: true,
               sessionPoints: true,
               player: { select: { id: true, name: true, avatarKey: true } },
@@ -312,6 +316,8 @@ async function getUserStatsRoute(
       },
     },
   });
+  const { evidence } = ratingHistoryForPlayer(matches, id, clubId ?? null, !usesClubRating, new Date());
+  const confidence = ratingConfidence(evidence);
   if (!usesClubRating) {
     effectiveElo = guestRatingFromMatches(id, effectiveElo, withLegacySportingAliases(matches.filter((match) =>
       match.session.ratingMode !== "UNRATED" && match.session.players.some((player) => player.playerId === id && player.isGuest))
@@ -322,7 +328,12 @@ async function getUserStatsRoute(
     players: source.players.map((player) => ({ ...player, player: serializeAvatarEntity(player.player) })),
   });
   const sessionSources = new Map<string, ReturnType<typeof serializeSession>>();
-  const profileMatches = matches.map(({ session: source, ...match }) => {
+  const profileMatches = matches.map(({ session: source, eloAdjustments, ...match }) => {
+    const individual = eloAdjustments?.find(a => a.playerId === id);
+    if (individual && match.team1EloChange === null && match.team2EloChange === null) {
+      if (match.team1Player1Id === id || match.team1Player2Id === id) match.team1EloChange = individual.delta;
+      else match.team2EloChange = individual.delta;
+    }
     let profileSession = sessionSources.get(source.id);
     if (!profileSession) {
       profileSession = serializeSession(source);
@@ -361,6 +372,7 @@ async function getUserStatsRoute(
               team2Player2Id: true,
               team1EloChange: true,
               team2EloChange: true,
+              eloAdjustments: { where: { clubId }, select: { playerId: true, delta: true } },
             },
           })
         : [];
@@ -404,6 +416,7 @@ async function getUserStatsRoute(
     player: {
       ...serializeAvatarEntity(profilePlayer),
       elo: effectiveElo,
+      ratingConfidence: { percent: confidence.percent, provisional: confidence.provisional, matches: evidence.matches },
       isRetired: isRetiredPlayer,
     },
     context,

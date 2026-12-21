@@ -1,3 +1,4 @@
+import { buildIndividualAdjustments, isIndividualResult, promotedGuests, promotedTeamChanges } from "./individualRatingHistory";
 import { IdentityConflictError } from "@/lib/playerIdentity";
 import { shouldRequireOpponentApproval } from "@/lib/matchApprovalRules";
 import { prisma } from "@/lib/prisma";
@@ -522,14 +523,17 @@ async function buildMatchRatingOutcomeInTransaction(
     finalTeam1Score,
     finalTeam2Score,
     finalGameScores,
+    at, replay,
   }: {
+    at: Date;
+    replay?: { individual: boolean; excluded: string[] };
     match: FinalizableMatch;
     finalTeam1Score: number;
     finalTeam2Score: number;
     finalGameScores?: GameScore[];
   }
 ): Promise<MatchRatingOutcome> {
-  const result = resolveMatchScoreInput({ ...match, team1Score: finalTeam1Score, team2Score: finalTeam2Score, ...(finalGameScores ? { gameScores: finalGameScores } : {}) });
+  const result = resolveMatchScoreInput({ ...match, team1Score: finalTeam1Score, team2Score: finalTeam2Score, ...(finalGameScores ? { gameScores: finalGameScores } : {}) }, { historical: !!replay });
   if (!result?.winnerTeam) throw new Error("INVALID_SCORE");
   // A series is rated once, with the existing neutral two-point margin.
   const team1Points = match.scoringFormat === "BEST_OF_THREE" ? (result.winnerTeam === 1 ? 2 : 0) : result.team1Score;
@@ -553,6 +557,7 @@ async function buildMatchRatingOutcomeInTransaction(
     select: {
       playerId: true,
       isGuest: true,
+      profileClubId: true, representingClubId: true,
     },
   });
   const isGuestByUserId = new Map<string, boolean>(
@@ -561,13 +566,26 @@ async function buildMatchRatingOutcomeInTransaction(
   if (match.session.ratingMode === "UNRATED") {
     return { awardsStandingPoints, clubEloResult: { adjustments: [], sourceEloByUserId: new Map(), teamDeltasByClubId: new Map() }, isGuestByUserId, persistedTeam1EloChange: null, persistedTeam2EloChange: null, team1StandingPoints, team2StandingPoints, winnerTeam };
   }
+  const userEloByUserId = await getUserEloByUserIdInTransaction(tx, playerIds);
+  if (match.session.ratingPolicyVersion === 2 && !match.session.isTest && (!replay || replay.individual)) {
+    const adjustments = await buildIndividualAdjustments(
+      tx, match.id, match.session.clubId, playerIds, sessionPlayerRows,
+      userEloByUserId, result, at, replay?.excluded ?? []
+    );
+    return {
+      awardsStandingPoints, isGuestByUserId, team1StandingPoints, team2StandingPoints, winnerTeam,
+      clubEloResult: { adjustments, sourceEloByUserId: new Map(), teamDeltasByClubId: new Map() },
+      persistedTeam1EloChange: null, persistedTeam2EloChange: null,
+    };
+  }
+
+  // Historical team-rated results must replay with their original inputs.
   const guestCount = playerIds.filter(
     (playerId) => isGuestByUserId.get(playerId) === true
   ).length;
   const guestImpactMultiplier = match.session.balanceMetric === SessionBalanceMetric.RATING
     ? 1
     : getGuestImpactMultiplier(guestCount);
-  const userEloByUserId = await getUserEloByUserIdInTransaction(tx, playerIds);
   const clubEloResult = await buildClubEloAdjustments({
     tx,
     match,
@@ -633,7 +651,9 @@ async function applyRatingOutcomeInTransaction(
   {
     match,
     outcome,
+    promoted,
   }: {
+    promoted?: Map<string, string>;
     match: FinalizableMatch;
     outcome: MatchRatingOutcome;
   }
@@ -645,6 +665,8 @@ async function applyRatingOutcomeInTransaction(
 
   if (outcome.clubEloResult.adjustments.length > 0) {
     for (const adjustment of outcome.clubEloResult.adjustments) {
+      if (outcome.isGuestByUserId.get(adjustment.playerId) &&
+          promoted?.get(adjustment.playerId) !== adjustment.clubId) continue;
       await tx.clubMember.update({
         where: {
           clubId_playerId: {
@@ -756,14 +778,15 @@ export async function finalizeMatchResultInTransaction(
       }
     }
   }
+  const finalizedAt = completedAt ?? new Date();
   const outcome = await buildMatchRatingOutcomeInTransaction(tx, {
+    at: finalizedAt,
     match,
     finalTeam1Score,
     finalTeam2Score,
     finalGameScores,
   });
   const result = resolveMatchScoreInput({ ...match, team1Score: finalTeam1Score, team2Score: finalTeam2Score, ...(finalGameScores ? { gameScores: finalGameScores } : {}) })!;
-  const finalizedAt = completedAt ?? new Date();
 
   const updatedMatchResult = await tx.match.updateMany({
     where: { id: match.id, status: expectedStatus, ...(expectedScoreRevision !== undefined ? { scoreRevision: expectedScoreRevision } : {}) },
@@ -1148,15 +1171,17 @@ async function reverseLegacyMatchRatingInTransaction(
   }
 }
 
-export async function assertSelectedProfileLedger(tx: Prisma.TransactionClient, sessionId: string, playerIds: string[], adjustments: Array<{ clubId: string; playerId: string }>) {
-  const seats = await tx.sessionPlayer.findMany({ where: { sessionId, playerId: { in: playerIds } }, select: { playerId: true, profileClubId: true, isGuest: true } });
+export async function assertSelectedProfileLedger(tx: Prisma.TransactionClient, sessionId: string, playerIds: string[], adjustments: Array<{ clubId: string; playerId: string }>, individual?: { clubId: string | null }) {
+  const seats = await tx.sessionPlayer.findMany({ where: { sessionId, playerId: { in: playerIds } }, select: { playerId: true, profileClubId: true, representingClubId: true, isGuest: true } });
   for (const playerId of playerIds) {
     const seat = seats.find(p => p.playerId === playerId);
     if (!seat) throw new IdentityConflictError("Session player context is missing; exact rating reversal is blocked.");
     const rows = adjustments.filter(a => a.playerId === playerId);
-    if (seat.isGuest ? rows.length !== 0 : !seat.profileClubId || rows.length !== 1 || rows[0].clubId !== seat.profileClubId) throw new IdentityConflictError("Selected club rating ledger is missing or inconsistent; exact rating reversal is blocked.");
+    const expectedClub = seat.isGuest ? seat.representingClubId ?? individual?.clubId : seat.profileClubId;
+    if (seat.isGuest && !individual ? rows.length !== 0 : !expectedClub || rows.length !== 1 || rows[0].clubId !== expectedClub) throw new IdentityConflictError("Selected club rating ledger is missing or inconsistent; exact rating reversal is blocked.");
   }
   for (const adjustment of adjustments) {
+    if (seats.some(s => s.playerId === adjustment.playerId && s.isGuest)) continue;
     const member = await tx.clubMember.findUnique({ where: { clubId_playerId: { clubId: adjustment.clubId, playerId: adjustment.playerId } }, select: { id: true } });
     if (!member) throw new IdentityConflictError("The selected club rating is missing; exact reversal is blocked.");
   }
@@ -1217,9 +1242,15 @@ async function reverseReplayRatingEffectsInTransaction(
   >();
   for (const match of replayMatches) {
     if (match.session.ratingMode === "UNRATED" && ledgerRowsByMatchId.has(match.id)) throw new IdentityConflictError("Unrated result unexpectedly contains rating ledger rows; reversal is blocked.");
-    if (match.session.ratingPolicyVersion === 2 && !match.session.isTest && match.session.ratingMode !== "UNRATED") await assertSelectedProfileLedger(tx, match.sessionId, getMatchUserIds(match), ledgerRowsByMatchId.get(match.id) ?? []);
+    if (match.session.ratingPolicyVersion === 2 && !match.session.isTest && match.session.ratingMode !== "UNRATED") await assertSelectedProfileLedger(tx, match.sessionId, getMatchUserIds(match), ledgerRowsByMatchId.get(match.id) ?? [], isIndividualResult(match) ? match.session : undefined);
   }
-  for (const adjustment of ledgerAdjustments) {
+  const first = replayMatches[0];
+  const promoted = first.session.ratingPolicyVersion === 2 && first.session.ratingMode !== "UNRATED"
+    ? await promotedGuests(tx, first.sessionId, sessionPlayerRows.filter(p => p.isGuest).map(p => p.playerId))
+    : new Map<string, string>();
+  const promotedChanges = replayMatches.flatMap(match => promotedTeamChanges(match, promoted));
+  for (const adjustment of [...ledgerAdjustments, ...promotedChanges]) {
+    if (isGuestByUserId.get(adjustment.playerId) && promoted.get(adjustment.playerId) !== adjustment.clubId) continue;
     const key = `${adjustment.clubId}:${adjustment.playerId}`;
     const current = reverseDeltaByClubAndUserId.get(key) ?? {
       clubId: adjustment.clubId,
@@ -1258,6 +1289,7 @@ async function reverseReplayRatingEffectsInTransaction(
   await matchEloAdjustmentDelegate?.deleteMany?.({
     where: { matchId: { in: replayMatchIds } },
   });
+  return promoted;
 }
 
 async function applySessionPointCorrectionInTransaction(
@@ -1443,13 +1475,14 @@ export async function correctCompletedMatchScoreInTransaction(
     userIds: replayUserIds,
   });
 
-  await reverseReplayRatingEffectsInTransaction(tx, {
+  const promoted = await reverseReplayRatingEffectsInTransaction(tx, {
     replayMatches,
     clubIds,
   });
 
   let correctedMatch = null;
-  for (const match of replayMatches) {
+  const suffix = replayMatches.map(m => m.id);
+  for (const [index, match] of replayMatches.entries()) {
     const isTargetMatch = match.id === targetMatch.id;
     const replayTeam1Score = isTargetMatch
       ? finalTeam1Score
@@ -1469,6 +1502,8 @@ export async function correctCompletedMatchScoreInTransaction(
 
     const outcome = await buildMatchRatingOutcomeInTransaction(tx, {
       match,
+      at: getMatchOrderTime(match),
+      replay: { individual: isIndividualResult(match), excluded: suffix.slice(index) },
       finalTeam1Score: replayTeam1Score,
       finalTeam2Score: replayTeam2Score,
       finalGameScores: isTargetMatch ? finalGameScores : undefined,
@@ -1485,7 +1520,13 @@ export async function correctCompletedMatchScoreInTransaction(
       },
     });
 
-    await applyRatingOutcomeInTransaction(tx, { match, outcome });
+    await applyRatingOutcomeInTransaction(tx, { match, outcome, promoted });
+    for (const { clubId, playerId, delta } of promotedTeamChanges(updatedMatch, promoted)) {
+      await tx.clubMember.update({
+        where: { clubId_playerId: { clubId, playerId } },
+        data: { elo: { increment: delta } },
+      });
+    }
     if (isTargetMatch) {
       await applySessionPointCorrectionInTransaction(tx, {
         targetMatch: match,
@@ -1616,11 +1657,11 @@ export async function undoCompletedMatchResultInTransaction(
   const team2ReverseEloDelta = -(match.team2EloChange ?? 0);
   if (match.session.ratingMode === "UNRATED" && ledgerAdjustments.length > 0) throw new IdentityConflictError("Unrated result unexpectedly contains rating ledger rows; reversal is blocked.");
 
-  if (!match.session.isTest && match.session.ratingMode !== "UNRATED" && match.session.ratingPolicyVersion === 2) await assertSelectedProfileLedger(tx, match.sessionId, affectedUserIds, ledgerAdjustments);
+  if (!match.session.isTest && match.session.ratingMode !== "UNRATED" && match.session.ratingPolicyVersion === 2) await assertSelectedProfileLedger(tx, match.sessionId, affectedUserIds, ledgerAdjustments, isIndividualResult(match) ? match.session : undefined);
 
   if (!match.session.isTest && match.session.ratingMode !== "UNRATED" && ledgerAdjustments.length > 0) {
     for (const adjustment of ledgerAdjustments) {
-      if (adjustment.delta === 0) continue;
+      if (adjustment.delta === 0 || isGuestByUserId.get(adjustment.playerId)) continue;
 
       await tx.clubMember.updateMany({
         where: {

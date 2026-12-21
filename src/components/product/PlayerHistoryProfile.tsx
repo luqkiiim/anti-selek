@@ -20,7 +20,7 @@ import "./player-profile.css";
 
 export type PlayerHistoryResponse = PlayerProfileDerivedData & {
   profile?: MemberProfileData;
-  user: { id: string; name: string; avatarUrl: string | null; elo: number; isRetired?: boolean };
+  user: { id: string; name: string; avatarUrl: string | null; elo: number; ratingConfidence?: { provisional: boolean; percent: number; matches: number }; isRetired?: boolean };
   context?: { clubId: string; viewerCanManageClub: boolean; canAddGuestToClub?: boolean; rankContext: { currentRank: number | null } } | null;
 };
 
@@ -66,7 +66,7 @@ export function PlayerHistoryProfile({ playerId, clubId, readOnly }: { playerId:
       <h1>{data.user.name}</h1>{data.user.isRetired && <span className="player-profile-membership">Archived profile</span>}
     </header>
     <ErrorText error={resource.error} />
-    <div className="player-standing profile-overview-stats"><div><span>{clubId ? "Club rating" : "Rating"}</span><strong>{data.user.elo}</strong></div><div><span>Win rate</span><strong>{Math.round(data.stats.winRate)}%</strong></div><p className="profile-activity-totals">{data.stats.sessionsPlayed} {data.stats.sessionsPlayed === 1 ? "session" : "sessions"} · {data.stats.totalMatches} {data.stats.totalMatches === 1 ? "match" : "matches"}</p></div>
+    <div className="player-standing profile-overview-stats"><div><span>{clubId ? "Club rating" : "Rating"}</span><strong>{data.user.elo}</strong>{data.user.ratingConfidence && <small>{data.user.ratingConfidence.provisional ? "Provisional" : data.user.ratingConfidence.percent + "% confidence"}</small>}</div><div><span>Win rate</span><strong>{Math.round(data.stats.winRate)}%</strong></div><p className="profile-activity-totals">{data.stats.sessionsPlayed} {data.stats.sessionsPlayed === 1 ? "session" : "sessions"} · {data.stats.totalMatches} {data.stats.totalMatches === 1 ? "match" : "matches"}</p></div>
     {canManage && !data.context?.canAddGuestToClub && <AdjustClubRating clubId={clubId} userId={playerId} name={data.user.name} onChanged={() => { void resource.refresh().catch(() => {}); }} />}
     {!readOnly && !data.user.isRetired && clubId && data.context?.canAddGuestToClub && <AddGuestToClub clubId={clubId} userId={playerId} name={data.user.name} />}
     {!data.matchHistory.length ? <div className="profile-empty"><h2>No completed sessions yet.</h2></div> : <>

@@ -70,8 +70,8 @@ it("uses the selected partner rating with guest math, and undo preserves every c
   const displayed = await withSessionProfileRatings(db, { id: "s", clubId: "a", ratingPolicyVersion: 2 }, await db.sessionPlayer.findMany({ include: { player: true } }));
   expect(displayed.find(p => p.playerId === "p1")?.player).toMatchObject({ elo: 800, isClaimed: true });
   await match();
-  expect(await ratings()).toEqual([["a", "p1", 1600], ["a", "p2", 1407], ["b", "p1", 807], ["b", "p3", 793]]);
-  expect(await db.matchEloAdjustment.findMany({ orderBy: [{ clubId: "asc" }, { playerId: "asc" }], select: { clubId: true, playerId: true, delta: true } })).toEqual([{ clubId: "a", playerId: "p2", delta: 7 }, { clubId: "b", playerId: "p1", delta: 7 }, { clubId: "b", playerId: "p3", delta: -7 }]);
+  expect(await ratings()).toEqual([["a", "p1", 1600], ["a", "p2", 1411], ["b", "p1", 811], ["b", "p3", 789]]);
+  expect(await db.matchEloAdjustment.findMany({ orderBy: [{ clubId: "asc" }, { playerId: "asc" }], select: { clubId: true, playerId: true, delta: true } })).toEqual([{ clubId: "a", playerId: "guest", delta: -11 }, { clubId: "a", playerId: "p2", delta: 11 }, { clubId: "b", playerId: "p1", delta: 11 }, { clubId: "b", playerId: "p3", delta: -11 }]);
   expect((await db.player.findMany()).every(p => p.elo === 1000)).toBe(true);
   await tx(t => undoCompletedMatchResultInTransaction(t, { matchId: "m1", actorUserId: "admin" }));
   expect(await ratings()).toEqual(before);
@@ -85,7 +85,7 @@ it("replays corrections from selected ledgers, then reset restores those ratings
   await match(); await match("m2", new Date("2026-10-12T01:10:00Z"));
   const corrected = await tx(t => correctCompletedMatchScoreInTransaction(t, { matchId: "m1", finalTeam1Score: 15, finalTeam2Score: 21, actorUserId: "admin" }));
   expect(corrected.replayedMatchIds).toEqual(["m1", "m2"]);
-  expect(await db.matchEloAdjustment.count()).toBe(6);
+  expect(await db.matchEloAdjustment.count()).toBe(8);
   expect((await ratings())[0]).toEqual(["a", "p1", 1600]);
   const response = await reset(request("reset"), params);
   expect(response.status, JSON.stringify(await response.clone().json())).toBe(200);
@@ -129,7 +129,7 @@ it("preserves v2 result-copy snapshots when later ownership differs, and blocks 
   expect(copied.ratingPolicyVersion).toBe(2);
   const copiedSeats = await db.sessionPlayer.findMany({ where: { sessionId: copied.id }, orderBy: { playerId: "asc" } });
   expect(copiedSeats.filter(p => !p.isGuest).map(p => [p.playerId, p.profileClubId, p.participantAccountId])).toEqual([["p1", "b", "owner"], ["p2", "a", null], ["p3", "b", null]]);
-  expect(await db.matchEloAdjustment.count({ where: { match: { sessionId: copied.id } } })).toBe(3);
+  expect(await db.matchEloAdjustment.count({ where: { match: { sessionId: copied.id } } })).toBe(4);
   const fresh = await copy(request("create-real", { includeResults: false }), params);
   expect(fresh.status).toBe(409);
   expect(await db.session.count({ where: { sourceSessionId: "s" } })).toBe(1);
@@ -208,4 +208,98 @@ it("allows an explicit active local pair only in genuinely clubless v1 seats, wi
   await clubOwnershipTransaction(db, t => claimClubPlayer(t, { clubId: "b", playerId: "p3", userId: "next-owner", actorUserId: "admin" }));
   expect(await db.sessionPlayer.findUnique({ where: { sessionId_playerId: { sessionId: "legacy", playerId: "p3" } } })).toMatchObject({ profileClubId: "b", participantAccountId: "next-owner" });
   expect(await db.matchEloAdjustment.count()).toBe(0);
+});
+
+it("preserves historical team results and uses earned guest ratings across replay and promotion", async () => {
+  await session();
+  await db.player.update({ where: { id: "guest" }, data: { elo: 1350 } });
+  const legacy = await db.match.create({ data: {
+    id: "old", sessionId: "s", courtId: "court", status: "COMPLETED",
+    team1Player1Id: "p1", team1Player2Id: "p2", team2Player1Id: "p3", team2Player2Id: "guest",
+    team1Score: 21, team2Score: 19, winnerTeam: 1, team1EloChange: 13, team2EloChange: -13,
+    completedAt: new Date("2026-10-11T01:00:00Z"),
+  } });
+  await db.matchEloAdjustment.createMany({ data: [
+    { matchId: "old", playerId: "p1", clubId: "b", beforeElo: 787, afterElo: 800, delta: 13 },
+    { matchId: "old", playerId: "p2", clubId: "a", beforeElo: 1387, afterElo: 1400, delta: 13 },
+    { matchId: "old", playerId: "p3", clubId: "b", beforeElo: 813, afterElo: 800, delta: -13 },
+  ] });
+  const previous = await db.matchEloAdjustment.findMany({ where: { matchId: "old" } });
+  await match();
+  await match("m2", new Date("2026-10-12T01:10:00Z"));
+  const guest = (matchId: string) => db.matchEloAdjustment.findFirstOrThrow({ where: { matchId, playerId: "guest" } });
+  const first = await guest("m1");
+  expect(first.beforeElo).toBe(1337);
+  expect((await guest("m2")).beforeElo).toBe(first.afterElo);
+  const { getGuestRating } = await import("./guestRating");
+  const earned = await getGuestRating(db, "guest", 1350);
+  expect(earned).toBe((await guest("m2")).afterElo);
+  await db.session.update({ where: { id: "s" }, data: { status: "COMPLETED", endedAt: new Date("2026-10-12T02:00:00Z") } });
+  await db.clubMember.create({ data: { clubId: "a", playerId: "guest", status: "OCCASIONAL", elo: earned, createdAt: new Date("2026-10-12T02:30:00Z") } });
+  const before = await ratings();
+  const correct = (a: number, b: number) => tx(t => correctCompletedMatchScoreInTransaction(t,
+    { actorUserId: "admin", matchId: "m1", finalTeam1Score: a, finalTeam2Score: b }));
+  await correct(15, 21);
+  expect((await guest("m1")).beforeElo).toBe(1337);
+  expect((await guest("m2")).beforeElo).toBe((await guest("m1")).afterElo);
+  expect((await ratings()).find(row => row[1] === "guest")?.[2]).toBe((await guest("m2")).afterElo);
+  await correct(21, 15);
+  expect(await ratings()).toEqual(before);
+  expect(await db.match.findUnique({ where: { id: "old" } })).toEqual(legacy);
+  expect(await db.matchEloAdjustment.findMany({ where: { matchId: "old" } })).toEqual(previous);
+  expect((await db.player.findUniqueOrThrow({ where: { id: "guest" } })).elo).toBe(1350);
+});
+
+it("keeps the old formula for a corrected team game followed by a new individual game", async () => {
+  await session();
+  await db.clubMember.updateMany({ data: { elo: 1000 } });
+  await db.match.create({ data: {
+    id: "team-rated", sessionId: "s", courtId: "court", status: "COMPLETED",
+    team1Player1Id: "p1", team1Player2Id: "p2", team2Player1Id: "p3", team2Player2Id: "guest",
+    team1Score: 21, team2Score: 19, winnerTeam: 1, team1EloChange: 12, team2EloChange: -12,
+    completedAt: new Date("2026-10-11T01:00:00Z"),
+  } });
+  for (const [clubId, playerId, delta] of [["b","p1",12],["a","p2",12],["b","p3",-12]] as const) {
+    await db.matchEloAdjustment.create({ data: { matchId: "team-rated", clubId, playerId, beforeElo: 1000, afterElo: 1000 + delta, delta } });
+    await db.clubMember.update({ where: { clubId_playerId: { clubId, playerId } }, data: { elo: 1000 + delta } });
+  }
+  await match();
+  const guestBalance = await db.matchEloAdjustment.findFirstOrThrow({ where: { matchId: "m1", playerId: "guest" } });
+  await db.session.update({ where: { id: "s" }, data: { status: "COMPLETED", endedAt: new Date("2026-10-12T02:00:00Z") } });
+  await db.clubMember.create({ data: { clubId: "a", playerId: "guest", elo: guestBalance.afterElo, createdAt: new Date("2026-10-12T02:30:00Z") } });
+  await tx(t => correctCompletedMatchScoreInTransaction(t, { actorUserId: "admin", matchId: "team-rated", finalTeam1Score: 19, finalTeam2Score: 21 }));
+  expect(await db.match.findUnique({ where: { id: "team-rated" } })).toMatchObject({ team1EloChange: -12, team2EloChange: 12 });
+  expect(await db.matchEloAdjustment.count({ where: { matchId: "team-rated" } })).toBe(3);
+  expect(await db.matchEloAdjustment.count({ where: { matchId: "m1" } })).toBe(4);
+  const corrected = await db.matchEloAdjustment.findFirstOrThrow({ where: { matchId: "m1", playerId: "guest" } });
+  expect(corrected.beforeElo).toBe(1012);
+  expect((await ratings()).find(row => row[1] === "guest")?.[2]).toBe(corrected.afterElo);
+});
+
+it("uses prior club results for individual confidence with no guest discount in either balancing mode", async () => {
+  await session();
+  await db.clubMember.updateMany({ data: { elo: 1000 } });
+  await db.session.create({ data: { id: "prior", code: "PRIOR", name: "Prior", status: "COMPLETED", clubId: "a",
+    courts: { create: { id: "old-court", courtNumber: 1 } } } });
+  await db.player.create({ data: { id: "other", name: "other" } });
+  await db.match.createMany({ data: Array.from({ length: 40 }, (_, i) => ({
+    id: "past-" + i, courtId: "old-court", sessionId: "prior", status: "COMPLETED",
+    team1Player1Id: "p1", team1Player2Id: "p2", team2Player1Id: "p3", team2Player2Id: "other",
+    team1Score: 21, team2Score: 19, winnerTeam: 1, team1EloChange: 16, team2EloChange: -16,
+    completedAt: new Date("2026-10-01T01:00:00Z"),
+  })) });
+  // Only p2 is playing with that club's rating this time.
+  const outcomes = [];
+  for (const balanceMetric of ["RATING", "SESSION_POINTS"]) {
+    await db.session.update({ where: { id: "s" }, data: { balanceMetric } });
+    await match();
+    const rows = await db.matchEloAdjustment.findMany({ where: { matchId: "m1" } });
+    const changes = Object.fromEntries(rows.map(r => [r.playerId, r.delta]));
+    expect(changes.p1).toBeGreaterThan(changes.p2);
+    expect(changes.guest).toBe(changes.p3);
+    outcomes.push(changes);
+    await tx(t => undoCompletedMatchResultInTransaction(t, { matchId: "m1" }));
+  }
+  expect(outcomes[0]).toEqual(outcomes[1]);
+  expect(await db.match.count()).toBe(40);
 });

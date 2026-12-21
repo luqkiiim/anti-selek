@@ -46,7 +46,7 @@ import {
 } from "@/lib/clearSessionCourts";
 import { buildCourtReshuffleOptions, type AutomaticCourtOption } from "@/components/session/courtCreateOptions";
 import { getCourtDisplayLabel } from "@/lib/courtLabels";
-import { resolveMatchScoreInput } from "@/lib/matchRules";
+import { isValidMatchScore, MATCH_SCORE_ERROR_MESSAGE, resolveMatchScoreInput } from "@/lib/matchRules";
 import { useSessionController } from "./useSessionController";
 import { canApprovePendingSubmission, getTeamNumberForPlayerId } from "@/lib/matchApprovalRules";
 import { SessionJoinProfilePanel } from "@/components/session/SessionJoinProfilePanel";
@@ -874,6 +874,7 @@ export default function LiveSession({
       values[0] === values[1]
     )
       throw new Error(isCollaboration ? "Enter unequal, nonnegative whole scores." : "Enter unequal whole scores from 0 to 99.");
+    if (!isValidMatchScore(values[0], values[1])) throw new Error(MATCH_SCORE_ERROR_MESSAGE);
     return values;
   }
   function confirmScore(court: Court, match: Match) {

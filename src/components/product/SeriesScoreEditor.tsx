@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Match } from "@/components/session/sessionTypes";
-import { parseGameScores, resolveMatchScoreInput } from "@/lib/matchRules";
+import { parseGameScores, resolveMatchScoreInput, isValidMatchScore, MATCH_SCORE_ERROR_MESSAGE } from "@/lib/matchRules";
 import { api, ApiError } from "./api";
 import { ErrorText } from "./Primitives";
 import type { ScoreSaveResponse } from "./scoreSave";
@@ -44,6 +44,7 @@ export function SeriesScoreEditor({
       team1Score: Number(a),
       team2Score: Number(b),
     }));
+    if (gameScores.some(g => !isValidMatchScore(g.team1Score, g.team2Score))) return setError(MATCH_SCORE_ERROR_MESSAGE);
     if (
       !resolveMatchScoreInput(
         { scoringFormat: "BEST_OF_THREE", gameScores },

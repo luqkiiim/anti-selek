@@ -382,7 +382,7 @@ describe("club collaboration series scoring", () => {
     const seats = await prisma.sessionPlayer.findMany({ where: { sessionId: seriesSessionId }, orderBy: { playerId: "asc" } });
     expect(seats.every(seat => seat.matchesPlayed === 1)).toBe(true);
     expect(seats.filter(seat => [playerIds[1],playerIds[2]].includes(seat.playerId)).every(seat => seat.sessionPoints === 3)).toBe(true);
-    expect(await prisma.matchEloAdjustment.count({ where: { matchId: seriesMatchId } })).toBe(ratingMode === "RATED" ? 3 : 0);
+    expect(await prisma.matchEloAdjustment.count({ where: { matchId: seriesMatchId } })).toBe(ratingMode === "RATED" ? 4 : 0);
     if (ratingMode === "UNRATED") {
       expect(completed).toMatchObject({ team1EloChange: null, team2EloChange: null });
       expect(await memberships()).toEqual(before);

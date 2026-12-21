@@ -235,6 +235,7 @@ async function getSessionHistory(
           team2Score: true,
           team1EloChange: true,
           team2EloChange: true,
+          eloAdjustments: { select: { playerId: true, clubId: true, delta: true } },
           court: {
             select: {
               courtNumber: true,

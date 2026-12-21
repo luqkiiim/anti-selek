@@ -199,7 +199,7 @@ export async function POST(
               await getClubEloByUserId(updated.clubId, playerIds)
             )
           : updated.players;
-    const players = await withSessionProfileRatings(prisma, updated, legacyPlayers);
+    const players = await withSessionProfileRatings(prisma, updated, legacyPlayers, { displayGuestRatings: true });
     const serializedPlayers = players.map((player) => ({
       ...player,
       player: serializeAvatarEntity(player.player),

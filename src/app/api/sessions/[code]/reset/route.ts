@@ -219,7 +219,7 @@ export async function POST(
             )
           )
         : updatedSession.players;
-    const players = await withSessionProfileRatings(prisma, updatedSession, legacyPlayers);
+    const players = await withSessionProfileRatings(prisma, updatedSession, legacyPlayers, { displayGuestRatings: true });
     const serializedPlayers = players.map((player) => ({
       ...player,
       player: serializeAvatarEntity(player.player),

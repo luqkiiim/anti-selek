@@ -1,3 +1,4 @@
+import { isIndividualResult, promotedGuests, promotedTeamChanges } from "@/lib/individualRatingHistory";
 import { assertSessionMutationActor } from "@/lib/sessionProfileIdentity";
 import { IdentityConflictError } from "@/lib/playerIdentity";
 import { assertSelectedProfileLedger } from "@/lib/matchCompletion";
@@ -188,13 +189,16 @@ export async function POST(
       const isRated = freshTarget.ratingMode !== "UNRATED";
       if (!isRated && ledgerAdjustments.length > 0) throw new IdentityConflictError("Unrated results unexpectedly contain rating ledger rows; rollback is blocked.");
       if (isRated && freshTarget.ratingPolicyVersion === 2) {
-        for (const match of completedMatches) await assertSelectedProfileLedger(tx, freshTarget.id, [match.team1Player1Id, match.team1Player2Id, match.team2Player1Id, match.team2Player2Id], ledgerAdjustments.filter(a => a.matchId === match.id));
+        for (const match of completedMatches) await assertSelectedProfileLedger(tx, freshTarget.id, [match.team1Player1Id, match.team1Player2Id, match.team2Player1Id, match.team2Player2Id], ledgerAdjustments.filter(a => a.matchId === match.id), isIndividualResult(match) ? freshTarget : undefined);
       }
+      const promoted = isRated && freshTarget.ratingPolicyVersion === 2
+        ? await promotedGuests(tx, freshTarget.id, guestUserIds) : new Map<string, string>();
+      const balanceChanges = [...ledgerAdjustments, ...completedMatches.flatMap(m => promotedTeamChanges(m, promoted))];
       // Removing earlier Elo updates would change the inputs used by later
       // results. This endpoint reverses one tournament; it cannot replay others.
       if (isRated && completedMatches.length > 0) {
-        const affectedProfiles = ledgerAdjustments.length > 0
-          ? ledgerAdjustments.filter(adjustment => adjustment.delta !== 0).map(({ clubId, playerId }) => ({ clubId, playerId }))
+        const affectedProfiles = balanceChanges.length > 0
+          ? balanceChanges.map(({ clubId, playerId }) => ({ clubId, playerId }))
           : freshTarget.ratingPolicyVersion !== 2 && freshTarget.clubId
             ? completedMatches.flatMap(match => [
                 ...((match.team1EloChange ?? 0) !== 0 ? [match.team1Player1Id, match.team1Player2Id] : []),
@@ -229,12 +233,13 @@ export async function POST(
         }
       }
       const reversedPlayerKeys = new Set<string>();
-      if (isRated && ledgerAdjustments.length > 0) {
+      if (isRated && balanceChanges.length > 0) {
         const reverseDeltaByClubAndUserId = new Map<
           string,
           { clubId: string; playerId: string; delta: number }
         >();
-        for (const adjustment of ledgerAdjustments) {
+        for (const adjustment of balanceChanges) {
+          if (isGuestByUserId.get(adjustment.playerId) && promoted.get(adjustment.playerId) !== adjustment.clubId) continue;
           const key = `${adjustment.clubId}:${adjustment.playerId}`;
           const current = reverseDeltaByClubAndUserId.get(key) ?? {
             clubId: adjustment.clubId,

@@ -46,6 +46,7 @@ test("mobile setup shows correctable player and guest rating errors", async ({ p
   const options = roster.getByText("Additional options");
   const rating = roster.getByLabel("Starting rating");
   await options.click();
+  await expect(rating).toHaveValue("1000");
   await rating.fill("6000");
   await options.click();
   await expect(add).toBeInViewport({ ratio: 1 });
@@ -93,6 +94,8 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   await form.getByRole("button", { name: "This session only" }).click();
   await form.getByLabel("Name", { exact: true }).fill(guestName);
   await form.getByRole("combobox", { name: "Gender", exact: true }).selectOption("FEMALE");
+  await form.getByText("Additional options").click();
+  await form.getByLabel("Starting rating").fill("1100");
   await form.getByRole("button", { name: "Add to session", exact: true }).click();
   await roster.getByRole("button", { name: "Done · 4 players" }).click();
   await page.getByRole("button", { name: "Prepare session" }).click();
@@ -161,16 +164,15 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   expect(completed.matches?.filter(match => match.status === "COMPLETED")).toHaveLength(1);
   expect(completed.matches?.filter(match => match.status !== "COMPLETED")).toHaveLength(0);
   const guest = completed.players.find(player => player.user.name === guestName)!;
-  // Session payloads retain a guest's starting rating. Promotion carries the
-  // completed game's earned adjustment into the club membership.
   const db = new PrismaClient({ datasources: { db: { url: e2eDatabaseUrl } } });
-  let earnedRating: number;
+  const earnedRating = guest.user.elo;
   try {
-    const game = await db.match.findUniqueOrThrow({ where: { id: completed.matches![0].id } });
-    const guestOnTeam1 = [game.team1Player1Id, game.team1Player2Id].includes(guest.userId);
-    const change = guestOnTeam1 ? game.team1EloChange : game.team2EloChange;
-    expect(change).not.toBe(0);
-    earnedRating = guest.user.elo + (change ?? 0);
+    const change = await db.matchEloAdjustment.findFirstOrThrow({
+      where: { matchId: completed.matches![0].id, playerId: guest.userId },
+    });
+    expect(change.beforeElo).toBe(1100);
+    expect(change.delta).not.toBe(0);
+    expect(earnedRating).toBe(change.afterElo);
   } finally { await db.$disconnect(); }
   for (const width of [320, 390, 1280]) await capture(page, "results", width);
 
@@ -190,6 +192,10 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   await page.getByRole("button", { name: "Save guests to club", exact: true }).click();
   await expect(guestSheet.getByText("Added", { exact: true })).toBeVisible();
 
+  await page.goto(`/profile/${guest.userId}?clubId=${hostClubId}`);
+  await expectCurrentUi(page);
+  await expect(page.locator(".profile-overview-stats")).toContainText("Provisional");
+  await expect(page.locator(".profile-overview-stats")).toContainText(String(earnedRating));
   await page.goto(`/club/${hostClubId}?tab=setup`);
   await page.getByRole("button", { name: /Add players/ }).click();
   await roster.getByRole("textbox", { name: "Find a player" }).fill(guestName);
@@ -227,6 +233,7 @@ test("club setup adds consecutive players and reveals hidden rating errors", asy
   await name.fill("First Club Player");
   await gender.selectOption("MALE");
   await options.click();
+  await expect(rating).toHaveValue("1000");
   await rating.fill("6000");
   await options.click();
   await page.setViewportSize({ width: 320, height: 330 });
