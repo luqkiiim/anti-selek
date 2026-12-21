@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { e2eDatabaseUrl } from "./env";
 import { hostClubId, signInAsAdmin } from "./helpers";
+import { expectCurrentUi } from "./current-ui";
 
 test("all 29 players can be saved and shared across three recap images", async ({ page }, testInfo) => {
   test.setTimeout(150_000);
@@ -30,7 +31,8 @@ test("all 29 players can be saved and shared across three recap images", async (
   await page.addInitScript(() => Object.defineProperty(navigator, "canShare", { configurable: true, value: () => false }));
   await signInAsAdmin(page);
   await page.goto(`/session/${code}`);
-  const share = page.getByRole("button", { name: "Share recap", exact: true });
+  await expectCurrentUi(page);
+  const share = page.getByRole("button", { name: "Save standings as image", exact: true });
   await expect(share).toBeEnabled({ timeout: 60_000 });
   await share.click();
   const panel = page.getByRole("dialog", { name: "Save recap", exact: true });

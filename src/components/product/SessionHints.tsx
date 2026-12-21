@@ -10,7 +10,6 @@ const tips = {
   court: "Tap a name to change who’s on court.",
   manual: "Pick teams in Match options → Manual.",
   queue: "Queue a match while all courts are busy.",
-  recap: "Use Share recap to send the results to your group.",
 };
 export type Hint = keyof typeof tips;
 

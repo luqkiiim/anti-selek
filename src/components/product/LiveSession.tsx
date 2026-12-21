@@ -323,7 +323,7 @@ export default function LiveSession({
     if (pagerNavigationRef.current) pagerNavigationRef.current.navigate(nextTab);
     else setTab(nextTab);
   }
-  function openHistory() { if (onHistory) onHistory(); else setShowHistory(true); }
+  function openHistory() { setCelebrateFinish(false); if (onHistory) onHistory(); else setShowHistory(true); }
   useEffect(() => { if (s) onSessionData?.(s); }, [s, onSessionData]);
   const initialSettingsOpened = useRef(false);
   useEffect(() => {
@@ -1300,8 +1300,11 @@ export default function LiveSession({
       finishControlAction,
     );
   }
+  const collaborationPanel = s && collaborationEnabled && (
+    <ClubCollaboration session={s} data={collaboration.data} error={collaboration.error} onChanged={refresh} onManagePlayers={() => setPlayerManagement({ screen: s.status === "WAITING" ? "players" : "roster" })} onReset={() => setSheet("reset")} />
+  );
   return (
-    <div className={`pc-app${s?.status === "WAITING" ? " session-standby" : ""}${s?.status === "ACTIVE" && canManage ? " has-finish-action" : ""}`}>
+    <div className={`pc-app${ended ? " session-ended" : ""}${s?.status === "WAITING" ? " session-standby" : ""}${s?.status === "ACTIVE" && canManage ? " has-finish-action" : ""}`}>
       {saveRecapOpen && shareImage.images && s && <SessionRecapSavePanel
         images={shareImage.images} fileName={`${s.name}-standings`} onClose={() => setSaveRecapOpen(false)} />}
       {shareMode && s && <SessionShareSheet session={s} initialEditing={shareMode === "details"}
@@ -1335,50 +1338,48 @@ export default function LiveSession({
         )}
       </header>
       {s?.status === "ACTIVE" && canManage && <div className="session-finish-toolbar"><button type="button" className="secondary" onClick={openFinish}><SignOut size={17} />Finish session</button></div>}
-      <Pager pages={s?.status !== "ACTIVE" ? [tab] : sessionTabs} active={tab} onChange={setTab} navigationRef={pagerNavigationRef}>{tab => <>
+      <Pager pages={ended ? ["results"] : s?.status !== "ACTIVE" ? [tab] : sessionTabs} active={ended ? "results" : tab} onChange={setTab} navigationRef={pagerNavigationRef}>{tab => <>
           <ErrorText
             error={pauseError || resource.error || standings.error || (!sheet ? action.error : "")}
           />
           {!s && !resource.error && <p role="status">Loading session…</p>}
           {resource.error && !s && <button className="secondary" onClick={resource.retry}>Try again</button>}
           {s?.status === "WAITING" && playerNotice && <p role="status" className="session-action-notice">{playerNotice}</p>}
-          {s && s.status !== "WAITING" && (tab === "Courts" || ended) && <SessionDetailsSummary session={s} />}
+          {s?.status === "ACTIVE" && tab === "Courts" && <SessionDetailsSummary session={s} />}
           {canJoin && s && (tab === "Players" || s.status === "WAITING") && <SessionJoinProfilePanel code={code} sessionStatus={s.status} canStartSession={canManage && s.status === "WAITING"} eligibleProfiles={s.eligibleProfiles ?? []} selectedSelf={s.selectedSelf ?? null} isInterclub={s.collabFormat === "INTERCLUB"} onJoined={profile => {
             resource.update(current => ({ ...current, viewerPlayerId: profile.playerId, selectedSelf: { playerId: profile.playerId, profileClubId: profile.profileClubId } }));
             void refresh().catch(() => {});
           }} />}
           {canJoin && s?.status === "ACTIVE" && tab === "Courts" && <button className="secondary full" onClick={() => setTab("Players")}>Join session</button>}
-          {s && collaborationEnabled && (s.status === "WAITING" || tab === "Courts" || ended) && <ClubCollaboration session={s} data={collaboration.data} error={collaboration.error} onChanged={refresh} onManagePlayers={() => setPlayerManagement({ screen: s.status === "WAITING" ? "players" : "roster" })} onReset={() => setSheet("reset")} />}
+          {!ended && (s?.status === "WAITING" || tab === "Courts") && collaborationPanel}
           {s && ended ? (
             <>
               {standings.data ? (
                 <SessionFinishView
-                  sessionName={s.name}
                   sessionType={s.type}
                   sessionSettings={s}
                   players={finalPlayers}
                   pointDiffByUserId={finalPointDiff}
                   playerStatsByUserId={finalPlayerStats}
                   onShareResults={finalPlayers.length > 0 ? () => void shareResults() : undefined}
+                  onViewHistory={openHistory}
                   sharingResults={sharing || shareImage.preparing}
+                  imageError={shareError || shareImage.error}
                   sharePreparationFailed={!!shareImage.error}
                   celebrate={celebrateFinish}
                   highlights={sessionFinishHighlights(finalPlayers, sessionStats)}
                   onOpenMember={openMember}
                   profileMemberIds={profileMemberIds}
                 >
-                  {finalPlayers.length > 0 && !shareImage.error && hint(tab, "recap")}
                   {getInterclubScore(s) ? <InterclubScoreboard session={s} /> : null}
                 </SessionFinishView>
-              ) : <p role="status">Loading final results…</p>}
+              ) : <>
+                {!standings.error && <p role="status">Loading final results…</p>}
+                <button className="secondary full" onClick={openHistory}>View match history</button>
+              </>}
+              {collaborationPanel}
               <SaveSessionGuests session={s} />
-              <ErrorText error={shareError || (shareImage.error ? `${shareImage.error} Tap Try again to prepare the recap.` : "")} />
-              <button className="primary" onClick={onBack}>
-                Back to club
-              </button>
-              <button className="text-button full" onClick={() => { setCelebrateFinish(false); openHistory(); }}>
-                Match history
-              </button>
+              <button className="text-button full" onClick={onBack}>Back to club</button>
             </>
           ) : s?.status === "WAITING" ? (
             <SessionStandbyView
@@ -1736,7 +1737,7 @@ export default function LiveSession({
               }} />
           ) : sheet === "menu" ? (
             <>
-              <Row disabled={action.busy} title="Share session" icon={ShareNetwork} onClick={() => { setSheet(""); setShareMode("message"); }} />
+              <Row disabled={action.busy} title={ended ? "Share session message" : "Share session"} icon={ShareNetwork} onClick={() => { setSheet(""); setShareMode("message"); }} />
               {canJoin && <Row disabled={action.busy} title="Join session" icon={UsersThree} onClick={() => { setSheet(""); setTab("Players"); }} />}
               <Row disabled={action.busy} title="Session guide" icon={BookOpen} onClick={() => setSheet("guide")} />
               <Row title="Match history" icon={ClockCounterClockwise} onClick={() => { setSheet(""); openHistory(); }} />

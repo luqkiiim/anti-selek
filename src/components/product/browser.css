@@ -235,6 +235,7 @@
   scrollbar-width: none;
 }
 .product-root .pager-page .pc-content { padding-bottom: 28px; }
+.product-root .session-ended .page-pager,
 .product-root .session-standby .page-pager {
   bottom: env(safe-area-inset-bottom, 0px);
 }

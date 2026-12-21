@@ -122,8 +122,9 @@ describe("SessionFinishView", () => {
     expect(container.querySelector('[aria-label="Top finishers"]')?.textContent).toContain("Aiman Rahman");
     expect(container.querySelector('[aria-label="Top finishers"]')?.textContent).toContain("+31 point diff");
     expect(container.querySelector("thead")?.textContent).toContain("Pts");
-    expect(container.querySelector("details")).toBeNull();
-    expect(container.textContent).toContain("Settings used");
+    const settings = container.querySelector("details");
+    expect(settings?.open).toBe(false);
+    expect(settings?.querySelector("summary")?.textContent).toContain("Session settings");
     expect(container.textContent).toContain("Center court, Court 2");
     expect(container.textContent).toContain("Competitive / Social · Often mix");
     expect(container.textContent).toContain("Prepare next gameOn");
@@ -172,7 +173,7 @@ describe("SessionFinishView", () => {
     expect(container.querySelector("tbody tr")?.children[2]?.textContent).toBe("+6");
     expect(container.querySelector('[aria-label="Top finishers"]')?.textContent).toContain("7-1");
     expect(container.querySelector<HTMLButtonElement>('button[aria-label="Replay winner celebration"]')).not.toBeNull();
-    expect(container.querySelector<HTMLButtonElement>('button:disabled')?.textContent).toContain("Preparing recap…");
+    expect(container.querySelector<HTMLButtonElement>('button:disabled')?.textContent).toContain("Preparing image…");
   });
 
   it("keeps passed highlights compact and invokes the recap share callback", async () => {
@@ -193,7 +194,7 @@ describe("SessionFinishView", () => {
 
     expect(container.querySelectorAll('[aria-label="Session highlights"] article')).toHaveLength(2);
     const shareButton = container.querySelector<HTMLButtonElement>('button:not([aria-label])');
-    expect(shareButton?.textContent).toContain("Share recap");
+    expect(shareButton?.textContent).toContain("Save standings as image");
     await act(async () => shareButton?.click());
     expect(shareCount).toBe(1);
   });

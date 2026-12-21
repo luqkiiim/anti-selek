@@ -98,8 +98,8 @@ export function SessionGuide({ session, host, managePlayers, participant, lineup
         "In Session settings, open Courts to change the number of courts or edit their names. Save settings to apply the changes.", "Session settings")}
       {host && active && question("How do I finish?",
         "Save any scores you want to keep. Choose Finish session and review unfinished games before discarding them. Results open automatically.")}
-      {question(finished ? "How do I share the results?" : "How do I share this session?",
-        finished ? "Choose Share recap below the podium to share the results." : "Open ⋯ at the top of the session and choose Share session.")}
+      {question(finished ? "How do I save the standings?" : "How do I share this session?",
+        finished ? "Tap Save standings as image, then choose Save Image if prompted." : "Open ⋯ at the top of the session and choose Share session.")}
     </section>
     {!readOnly && session.viewerUserId && <HintSettings userId={session.viewerUserId} />}
   </div>;

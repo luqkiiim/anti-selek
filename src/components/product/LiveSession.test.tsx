@@ -1046,7 +1046,7 @@ describe("LiveSession score and player controls", () => {
     expect(mocks.api).toHaveBeenCalledWith("/api/sessions/TEST01/end", "POST", { discardUnfinishedMatches: [] });
     expect(onEnded).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain("Session complete");
-    expect(container.textContent).toContain("Share recap");
+    expect(container.textContent).toContain("Save standings as image");
     expect(container.textContent).toContain("No completed games yet.");
   });
 
@@ -1096,7 +1096,7 @@ describe("LiveSession score and player controls", () => {
 
     await act(async () => root.render(<LiveSession code="TEST01" onBack={vi.fn()} onEnded={vi.fn(async () => undefined)} />));
     const shareButton = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
-      .find((button) => button.textContent?.includes("Preparing recap"));
+      .find((button) => button.textContent?.includes("Preparing image"));
     expect(shareButton?.disabled).toBe(true);
     expect(fetchImage).toHaveBeenCalledTimes(1);
 
@@ -1106,7 +1106,7 @@ describe("LiveSession score and player controls", () => {
     )));
 
     const readyButton = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
-      .find((button) => button.textContent?.includes("Share recap"));
+      .find((button) => button.textContent?.includes("Save standings as image"));
     expect(readyButton?.disabled).toBe(false);
     act(() => {
       readyButton?.click();

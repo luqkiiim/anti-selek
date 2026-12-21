@@ -167,13 +167,16 @@ test("prototype host can reach court controls, player management, and match hist
   await page.getByRole("button", { name: "More options" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Finish session", exact: true }).click();
   await page.getByRole("dialog", { name: "Finish this session?" }).getByRole("button", { name: "Finish & show results" }).click();
+  await expectCurrentUi(page);
   await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Share recap" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save standings as image" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Replay winner celebration" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.locator('[data-celebrating="false"]')).toBeVisible();
   for (const width of [320, 390, 430, 1100]) {
-    await page.setViewportSize({ width, height: 844 });
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    await expect(page.getByRole("button", { name: "Save standings as image" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "View match history" })).toBeInViewport({ ratio: 1 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: `test-results/prototype-finish-${width}.png`, fullPage: true });
   }
@@ -181,15 +184,18 @@ test("prototype host can reach court controls, player management, and match hist
   await expect(page.locator('[data-celebrating="true"]')).toBeVisible();
   await expect(page.locator('[data-celebrating="false"]')).toBeVisible();
   await expect(page.getByRole("table", { name: "Player standings" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Player standings" })).toBeVisible();
-  await page.getByRole("button", { name: "Match history", exact: true }).click();
+  const settings = page.locator("details").filter({ hasText: "Session settings" }).first();
+  await expect(settings.locator("dl")).toBeHidden();
+  await settings.locator("summary").first().click();
+  await expect(settings.locator("dl")).toContainText("South Court");
+  await page.getByRole("button", { name: "View match history", exact: true }).click();
   await page.getByRole("button", { name: "Back to session" }).click();
   await expect(page.locator('[data-celebrating="false"]')).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: "Replay winner celebration" }).click();
   await expect(page.getByRole("group", { name: "Top finishers" }).locator("article").first()).toHaveCSS("animation-name", "none");
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Share recap" }).click();
+  await page.getByRole("button", { name: "Save standings as image" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/e2e-score-session-standings\.png$/);
 });

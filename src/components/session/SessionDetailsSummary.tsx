@@ -3,7 +3,7 @@ import type { SessionData } from "./sessionTypes";
 import { formatBooking } from "@/lib/sessionDetails";
 import styles from "./SessionSharing.module.css";
 
-export function SessionDetailsSummary({ session }: { session: SessionData }) {
+export function SessionDetailsSummary({ session }: { session: Pick<SessionData, "details"> }) {
   const details = session.details;
   if (!details) return null;
   const booking = formatBooking(details.startsAt, details.endsAt, details.timeZone);

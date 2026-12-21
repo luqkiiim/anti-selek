@@ -155,7 +155,7 @@ test("first session: saved players, guest, breaks, safe finish, podium and guest
   await page.getByRole("button", { name: "Finish & discard unfinished games", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Session complete", exact: true })).toBeVisible();
   await expect(page.getByRole("group", { name: "Top finishers" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Share recap", exact: true })).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Save standings as image", exact: true })).toBeEnabled({ timeout: 30_000 });
   const completed = await snapshot(page, code);
   expect(completed.status).toBe("COMPLETED");
   expect(completed.matches?.filter(match => match.status === "COMPLETED")).toHaveLength(1);

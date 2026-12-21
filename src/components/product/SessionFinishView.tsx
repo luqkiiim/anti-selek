@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Crown, RotateCw, Share2 } from "lucide-react";
+import { Crown, Download, History, RotateCw } from "lucide-react";
 
 import type { Player, SessionData } from "@/components/session/sessionTypes";
 import { Avatar } from "@/components/ui/Avatar";
@@ -13,6 +13,8 @@ import {
   getSessionSettings,
 } from "@/lib/sessionSettings";
 import { getCourtDisplayLabel } from "@/lib/courtLabels";
+import { DisclosureSummary } from "./DisclosureSummary";
+import { SessionDetailsSummary } from "@/components/session/SessionDetailsSummary";
 import { LiveSessionStandings } from "./LiveSessionStandings";
 import type { LiveSessionStandingRow } from "./LiveSessionStandings";
 import { formatProfileDate } from "./profileDate";
@@ -33,10 +35,11 @@ export interface SessionFinishHighlight {
 }
 
 export interface SessionFinishViewProps {
-  sessionName: string;
+  sessionName?: string;
   sessionType: string;
   sessionSettings: Pick<
     SessionData,
+    | "details"
     | "ratingMode"
     | "scoringFormat"
     | "schedulingMode"
@@ -59,8 +62,10 @@ export interface SessionFinishViewProps {
   playerStatsByUserId: Map<string, PlayerStats>;
   /** Pass the authorized session share handler; the image API checks access again. */
   onShareResults?: () => void;
+  onViewHistory?: () => void;
   sharingResults?: boolean;
   sharePreparationFailed?: boolean;
+  imageError?: string;
   /** Optional content such as the interclub scoreboard. */
   children?: ReactNode;
   /** Animate once when the just-completed session first opens. */
@@ -140,6 +145,8 @@ export function SessionFinishView({
   pointDiffByUserId,
   playerStatsByUserId,
   onShareResults,
+  onViewHistory,
+  imageError,
   sharingResults = false,
   sharePreparationFailed = false,
   children,
@@ -211,13 +218,24 @@ export function SessionFinishView({
       data-celebrating={isCelebrating}
     >
       <header className={styles.header}>
-        <p className={styles.sessionMeta}>
-          <strong>{sessionName}</strong>
-          {sessionDate ? (
-            <time dateTime={sessionDate}>{formatProfileDate(sessionDate)}</time>
-          ) : null}
-        </p>
-        <h1 id="session-finish-title">Session complete</h1>
+        <div>
+          <h1 id="session-finish-title">Session complete</h1>
+          {(sessionName || sessionDate) && <div className={styles.sessionMeta}>
+            {sessionName}
+            {sessionDate && <time dateTime={sessionDate}>{formatProfileDate(sessionDate)}</time>}
+          </div>}
+        </div>
+        {champion && (
+          <button
+            type="button"
+            className={styles.replayButton}
+            onClick={replayCelebration}
+            aria-label="Replay winner celebration"
+            title="Replay winner celebration"
+          >
+            <RotateCw size={17} aria-hidden="true" />
+          </button>
+        )}
       </header>
 
       {champion ? (
@@ -259,19 +277,18 @@ export function SessionFinishView({
                       imageFetchPriority="high"
                     />
                     <span className={styles.crownBadge} aria-hidden="true">
-                      <Crown size={23} strokeWidth={2.2} />
+                      <Crown size={15} strokeWidth={2.2} />
                     </span>
                   </span>
                   <span className={styles.championLabel}>Session champion</span>
                   <strong className={styles.championName} title={champion.user.name}>
                     {champion.user.name}
                   </strong>
-                  {champion.isGuest ? <span className={styles.guestTag}>Guest</span> : null}
                   <span className={styles.championResult}>
-                    {getScore(sessionType, champion, stats)}
-                    <span>{isLadderSession ? "W–L" : "pts"}</span>
+                    <strong>{getScore(sessionType, champion, stats)} {isLadderSession ? "W–L" : "pts"}</strong>
+                    <span>{formatPointDiff(pointDiff)} point diff</span>
+                    {champion.isGuest && <span>Guest</span>}
                   </span>
-                  <span className={styles.championDiff}>{formatPointDiff(pointDiff)} point diff</span>
                 </MemberTag>
               </article>
             );
@@ -281,7 +298,6 @@ export function SessionFinishView({
             <div className={styles.runnerUpGrid}>
               {runnerUps.map((player, index) => {
                 const stats = playerStatsByUserId.get(player.userId) ?? EMPTY_PLAYER_STATS;
-                const pointDiff = pointDiffByUserId.get(player.userId) ?? 0;
                 const canOpenProfile =
                   !!onOpenMember &&
                   !player.isGuest &&
@@ -320,7 +336,6 @@ export function SessionFinishView({
                           {getScore(sessionType, player, stats)}
                           <span>{isLadderSession ? "W–L" : "pts"}</span>
                         </span>
-                        <span className={styles.runnerUpDiff}>{formatPointDiff(pointDiff)} diff</span>
                       </span>
                     </MemberTag>
                   </article>
@@ -332,6 +347,37 @@ export function SessionFinishView({
       ) : players.length > 0 ? (
         <p className={styles.noGames}>No completed games yet.</p>
       ) : null}
+
+      {(onShareResults || onViewHistory) && (
+        <div className={styles.actions}>
+          {onShareResults && (
+            <button type="button" className="primary full" onClick={onShareResults} disabled={sharingResults}>
+              <Download size={18} aria-hidden="true" />
+              {sharingResults ? "Preparing image…" : sharePreparationFailed ? "Retry image" : "Save standings as image"}
+            </button>
+          )}
+          {onViewHistory && (
+            <button type="button" className="secondary full" onClick={onViewHistory}>
+              <History size={18} aria-hidden="true" />
+              View match history
+            </button>
+          )}
+          {imageError && <p className="product-error" role="alert">{imageError}</p>}
+        </div>
+      )}
+
+      {players.length > 0 ? (
+        <LiveSessionStandings
+          rows={standingsRows}
+          groupsEnabled={sessionSettings.poolsEnabled}
+          groupAName={sessionSettings.poolAName ?? "Competitive"}
+          groupBName={sessionSettings.poolBName ?? "Social"}
+          scoreLabel={isLadderSession ? "net wins" : "points"}
+          onOpenMember={onOpenMember}
+        />
+      ) : (
+        <p className={styles.empty}>No final results have been recorded.</p>
+      )}
 
       {visibleHighlights.length > 0 ? (
         <section className={styles.highlights} aria-label="Session highlights">
@@ -355,48 +401,9 @@ export function SessionFinishView({
 
       {children ? <div className={styles.slot}>{children}</div> : null}
 
-      {players.length > 0 ? (
-        <div className={styles.actions}>
-          {onShareResults ? (
-            <button
-              type="button"
-              className={styles.shareButton}
-              onClick={onShareResults}
-              disabled={sharingResults}
-            >
-              <Share2 size={17} strokeWidth={2.3} aria-hidden="true" />
-              {sharingResults ? "Preparing recap…" : sharePreparationFailed ? "Try again" : "Share recap"}
-            </button>
-          ) : null}
-          {topThree.length > 0 ? (
-            <button
-              type="button"
-              className={styles.replayButton}
-              onClick={replayCelebration}
-              aria-label="Replay winner celebration"
-              title="Replay winner celebration"
-            >
-              <RotateCw size={16} strokeWidth={2.2} aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {players.length > 0 ? (
-        <LiveSessionStandings
-          rows={standingsRows}
-          groupsEnabled={sessionSettings.poolsEnabled}
-          groupAName={sessionSettings.poolAName ?? "Competitive"}
-          groupBName={sessionSettings.poolBName ?? "Social"}
-          scoreLabel={isLadderSession ? "net wins" : "points"}
-          onOpenMember={onOpenMember}
-        />
-      ) : (
-        <p className={styles.empty}>No final results have been recorded.</p>
-      )}
-
-      <section className={styles.settings} aria-label="Session settings used">
-        <h2>Settings used</h2>
+      <details className={styles.settings}>
+        <DisclosureSummary>Session settings</DisclosureSummary>
+        <SessionDetailsSummary session={sessionSettings} />
         <dl>
           {sessionSettings.ratingMode && <div><dt>Club ratings</dt><dd>{sessionSettings.ratingMode === "UNRATED" ? "Unrated" : "Rated"}</dd></div>}
           {sessionSettings.scoringFormat && <div><dt>Scoring</dt><dd>{sessionSettings.scoringFormat === "BEST_OF_THREE" ? "Best of three" : "Single game"}</dd></div>}
@@ -424,7 +431,7 @@ export function SessionFinishView({
             <dd>{sessionSettings.autoQueueEnabled ? "On" : "Off"}</dd>
           </div>
         </dl>
-      </section>
+      </details>
     </section>
   );
 }
