@@ -40,133 +40,130 @@
 
 .celebration {
   position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.championCard {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  justify-content: center;
-  overflow: hidden;
-  border: 1px solid #e3d2f0;
-  border-radius: 20px;
-  padding: 16px;
-  background: radial-gradient(ellipse at 12% 0%, #9661cf 0, #633295 45%, #32134f 100%);
-  box-shadow: 0 12px 30px rgb(63 31 84 / 9%), inset 0 1px 0 #fff;
-}
-
-.championContent {
-  z-index: 1;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "silver gold bronze";
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(4px, 1.3vw, 10px);
+}
+
+.celebration[data-places="2"] {
+  grid-template-areas: "silver gold";
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+.celebration[data-places="1"] {
+  grid-template-areas: "gold";
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.podiumCard {
+  display: flex;
+  min-width: 0;
+  border: 1px solid;
+  border-radius: 16px;
+  color: #321c43;
+  box-shadow: 0 5px 14px rgb(63 31 84 / 5%);
+}
+
+.gold {
+  grid-area: gold;
+  --accent: #ffe39e;
+  --ring: #f4cc67;
+  --portrait-size: clamp(56px, 17vw, 76px);
+  border-color: #683395;
+  color: #fffaf3;
+  background: linear-gradient(155deg, #a65adb, #7136a4 42%, #40135f);
+}
+
+.silver {
+  grid-area: silver;
+  --accent: #475c7e;
+  --ring: #9eafc7;
+  margin-top: 28px;
+  border-color: #aebed6;
+  background: linear-gradient(145deg, #f5f7fc, #dee5f1);
+}
+
+.bronze {
+  grid-area: bronze;
+  --accent: #914d20;
+  --ring: #c28246;
+  margin-top: 37px;
+  border-color: #d99d68;
+  background: linear-gradient(145deg, #fff0df, #f5d5b9);
+}
+
+.podiumContent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   width: 100%;
   min-width: 0;
-  align-items: center;
-  column-gap: 15px;
-  row-gap: 4px;
-  padding: 0;
+  padding: 10px 5px;
   border: 0;
+  border-radius: inherit;
   color: inherit;
   background: transparent;
   font: inherit;
-  text-align: left;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
 }
+button.podiumContent { cursor: pointer; }
+.podiumContent:focus-visible { outline: 3px solid #b998e0; outline-offset: 1px; }
 
-.memberLink { border-radius: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.memberLink:focus-visible { outline: 3px solid #b998e0; outline-offset: 3px; }
-
-.championPortrait { position: relative; display: inline-flex; grid-row: 1 / span 3; margin: 9px 0 0; }
-.championAvatar {
-  width: 62px !important;
-  height: 62px !important;
-  border: 3px solid #fffaf0 !important;
-  background: linear-gradient(145deg, #f2e7fa, #fff9ed) !important;
-  box-shadow: 0 0 0 2px #d5af58, 0 6px 14px rgb(55 31 69 / 20%) !important;
-  color: #7549a2 !important;
-  font-size: 21px !important;
+.portrait { position: relative; display: inline-flex; margin-bottom: 3px; }
+.gold .portrait { margin-top: 14px; }
+.podiumAvatar {
+  width: var(--portrait-size, clamp(38px, 11vw, 54px)) !important;
+  height: var(--portrait-size, clamp(38px, 11vw, 54px)) !important;
+  border: 2px solid var(--ring);
+  font-size: clamp(14px, 4vw, 19px);
 }
-
+.gold .podiumAvatar {
+  background: #fffaf3;
+  color: #7549a2;
+  font-size: clamp(20px, 6vw, 27px);
+  box-shadow: 0 4px 10px rgb(55 31 69 / 20%);
+}
 .crownBadge {
   position: absolute;
-  top: -14px;
+  top: -15px;
   left: 50%;
   display: grid;
   width: 29px;
-  height: 25px;
+  height: 26px;
   place-items: center;
   transform: translateX(-50%);
   border: 1px solid #fff8e7;
-  border-radius: 9px;
+  border-radius: 8px;
   background: linear-gradient(145deg, #f8df88, #bd842d);
   box-shadow: 0 3px 6px rgb(106 73 22 / 24%);
   color: #fff;
 }
 
-.championLabel {
-  color: #ffe39e;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 1.3px;
-  text-transform: uppercase;
-}
-
-.championName,
-.runnerUpName {
+.rank, .podiumScore { color: var(--accent); font-weight: 900; line-height: 1.2; }
+.rank { font-size: 13px; text-transform: uppercase; }
+.gold .rank { font-size: 15px; }
+.podiumName {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+  max-width: 100%;
   overflow: hidden;
   overflow-wrap: anywhere;
-}
-.championName {
-  color: #fffaf3;
-  font-size: clamp(18px, 5vw, 23px);
+  text-wrap: balance;
+  font-size: clamp(13px, 4vw, 18px);
   font-weight: 900;
-  letter-spacing: -.5px;
-  line-height: 1.12;
+  letter-spacing: -.3px;
+  line-height: 1.18;
 }
-.championResult {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  color: #ebdbf6;
-  font-size: 12px;
-  font-weight: 700;
-}
-.championResult strong { color: #ffe39e; font-size: 15px; font-weight: 900; }
-.guestTag { color: #75667c; font-size: 11px; font-weight: 700; }
+.gold .podiumName { font-size: clamp(14px, 4.3vw, 20px); }
+.podiumScore { font-size: 14px; }
+.gold .podiumScore { font-size: 16px; }
+.guestTag { font-size: 11px; font-weight: 700; }
 
-.runnerUpGrid { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.runnerUpCard {
-  display: flex;
-  min-width: 0;
-  border: 1px solid #e9e0ee;
-  border-radius: 16px;
-  padding: 10px;
-  background: #fffdfa;
-  box-shadow: 0 5px 14px rgb(63 31 84 / 5%);
-}
-.runnerUpContent { display: flex; width: 100%; min-width: 0; align-items: center; gap: 9px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: left; }
-.silverCard { background: linear-gradient(135deg, #f6f8fc, #e2e7f0); border-color: #b8c3d5; }
-.bronzeCard { background: linear-gradient(135deg, #fff3e5, #efd6bf); border-color: #c99568; }
-.silverCard .runnerUpLabel { color: #485970; }
-.bronzeCard .runnerUpLabel { color: #874e25; }
-.silverCard .runnerUpAvatar { border-color: #9eafc7 !important; }
-.bronzeCard .runnerUpAvatar { border-color: #b98153 !important; }
-.runnerUpAvatar { width: 36px !important; height: 36px !important; flex: 0 0 36px; border: 2px solid #eee3f4 !important; font-size: 12px !important; }
-.runnerUpCopy { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; }
-.runnerUpLabel { color: #8b7897; font-size: 10px; font-weight: 900; letter-spacing: .8px; text-transform: uppercase; }
-.runnerUpName { max-width: 100%; margin-top: 2px; overflow: hidden; color: #392647; font-size: 14px; font-weight: 850; line-height: 1.2; overflow-wrap: anywhere; text-overflow: ellipsis; }
-.runnerUpScore { display: inline-flex; align-items: baseline; gap: 4px; margin-top: 3px; color: #67458a; font-size: 13px; font-weight: 900; white-space: nowrap; }
-.runnerUpScore span { color: #95869f; font-size: 10px; font-weight: 750; text-transform: uppercase; }
-
-
-.confetti { position: absolute; z-index: 2; inset: 0; overflow: visible; pointer-events: none; }
+.confetti { position: absolute; z-index: 2; inset: 0; overflow: hidden; pointer-events: none; }
 .confetti > span {
   position: absolute;
   top: 43%;
@@ -201,10 +198,10 @@
 .confetti > span:nth-child(19) { --dx: -87px; --dy: -159px; --turn: 75deg; }
 .confetti > span:nth-child(20) { --dx: 91px; --dy: -164px; --turn: -75deg; }
 
-.celebrating .championContent { opacity: 0; animation: spotlightReveal 470ms ease-out 40ms both; }
+.celebrating .gold .podiumContent { opacity: 0; animation: spotlightReveal 470ms ease-out 40ms both; }
 .celebrating .crownBadge { animation: crownSettle 430ms cubic-bezier(.2,.75,.25,1) 330ms both; }
-.celebrating .runnerUpCard { opacity: 0; animation: spotlightReveal 420ms ease-out 520ms both; }
-.celebrating .runnerUpCard:nth-child(2) { animation-delay: 670ms; }
+.celebrating .silver, .celebrating .bronze { opacity: 0; animation: spotlightReveal 420ms ease-out 520ms both; }
+.celebrating .bronze { animation-delay: 670ms; }
 
 .highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .highlight { display: flex; min-width: 0; flex-direction: column; gap: 5px; border: 1px solid #eee5f2; border-radius: 14px; padding: 9px 10px; background: #fffdfa; }
@@ -231,20 +228,12 @@
 @keyframes confettiDrift { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.45) rotate(0); } 15% { opacity: .95; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); } }
 
 @media (max-width: 360px) {
-  .championCard { padding: 12px; }
-  .championContent { column-gap: 12px; }
-  .championAvatar { width: 52px !important; height: 52px !important; }
-  .runnerUpGrid { gap: 6px; }
-  .runnerUpCard { padding: 8px 7px; }
-  .runnerUpContent { gap: 6px; }
-  .runnerUpAvatar { width: 30px !important; height: 30px !important; flex-basis: 30px; font-size: 10px !important; }
-  .runnerUpName { font-size: 13px; }
   .settings dl { grid-template-columns: 1fr; gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .celebrating .championContent, .celebrating .runnerUpCard { opacity: 1; }
-  .celebrating .championContent, .celebrating .crownBadge, .celebrating .runnerUpCard,
+  .celebrating .gold .podiumContent, .celebrating .silver, .celebrating .bronze { opacity: 1; }
+  .celebrating .gold .podiumContent, .celebrating .crownBadge, .celebrating .silver, .celebrating .bronze,
   .confetti > span { animation: none; transition: none; }
   .confetti { display: none; }
 }

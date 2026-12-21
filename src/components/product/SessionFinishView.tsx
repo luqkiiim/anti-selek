@@ -79,9 +79,11 @@ export interface SessionFinishViewProps {
 const EMPTY_PLAYER_STATS: PlayerStats = { played: 0, wins: 0, losses: 0 };
 const CELEBRATION_DURATION_MS = 2200;
 
-function formatPointDiff(value: number) {
-  return value > 0 ? `+${value}` : `${value}`;
-}
+const podiumPlaces = [
+  { rank: "1st", label: "Session champion", style: styles.gold },
+  { rank: "2nd", label: "2nd place", style: styles.silver },
+  { rank: "3rd", label: "3rd place", style: styles.bronze },
+];
 
 function getScore(sessionType: string, player: Player, stats: PlayerStats) {
   return sessionType === SessionType.LADDER
@@ -164,7 +166,6 @@ export function SessionFinishView({
   );
   const topThree = hasRecordedGames ? players.slice(0, 3) : [];
   const champion = topThree[0];
-  const runnerUps = topThree.slice(1);
   const isLadderSession = sessionType === SessionType.LADDER;
   const visibleHighlights = hasRecordedGames ? highlights?.slice(0, 2) ?? [] : [];
   const standingsRows = buildStandingsRows({
@@ -244,105 +245,59 @@ export function SessionFinishView({
           className={`${styles.celebration} ${isCelebrating ? styles.celebrating : ""}`}
           role="group"
           aria-label="Top finishers"
+          data-places={topThree.length}
         >
-          {(() => {
-            const stats = playerStatsByUserId.get(champion.userId) ?? EMPTY_PLAYER_STATS;
-            const pointDiff = pointDiffByUserId.get(champion.userId) ?? 0;
-            const canOpenProfile =
-              !!onOpenMember &&
-              !champion.isGuest &&
-              (!profileMemberIds || profileMemberIds.includes(champion.userId));
+          {isCelebrating && <ConfettiBits />}
+          {topThree.map((player, index) => {
+            const place = podiumPlaces[index];
+            const first = index === 0;
+            const stats = playerStatsByUserId.get(player.userId) ?? EMPTY_PLAYER_STATS;
+            const canOpenProfile = onOpenMember && standingsRows[index].canOpenMember;
             const MemberTag = canOpenProfile ? "button" : "div";
 
             return (
-              <article className={styles.championCard} aria-label={`Session champion: ${champion.user.name}`}>
-                {isCelebrating ? <ConfettiBits /> : null}
+              <article
+                key={player.userId}
+                className={`${styles.podiumCard} ${place.style}`}
+                aria-label={`${place.label}: ${player.user.name}`}
+              >
                 <MemberTag
-                  className={`${styles.championContent} ${canOpenProfile ? styles.memberLink : ""}`}
+                  className={styles.podiumContent}
                   {...(canOpenProfile
                     ? {
                         type: "button" as const,
-                        "aria-label": `View ${champion.user.name}'s profile`,
-                        onClick: () => onOpenMember?.(champion.userId),
+                        "aria-label": `View ${player.user.name}'s profile`,
+                        onClick: () => onOpenMember(player.userId),
                       }
                     : {})}
                 >
-                  <span className={styles.championPortrait}>
+                  <span className={styles.portrait}>
                     <Avatar
-                      name={champion.user.name}
-                      avatarUrl={champion.user.avatarUrl}
-                      size="xl"
-                      className={styles.championAvatar}
+                      name={player.user.name}
+                      avatarUrl={player.user.avatarUrl}
+                      size={first ? "xl" : "lg"}
+                      className={styles.podiumAvatar}
                       imageLoading="eager"
-                      imageFetchPriority="high"
+                      imageFetchPriority={first ? "high" : "auto"}
                     />
-                    <span className={styles.crownBadge} aria-hidden="true">
-                      <Crown size={15} strokeWidth={2.2} />
-                    </span>
+                    {first && (
+                      <span className={styles.crownBadge} aria-hidden="true">
+                        <Crown size={16} strokeWidth={2.2} />
+                      </span>
+                    )}
                   </span>
-                  <span className={styles.championLabel}>Session champion</span>
-                  <strong className={styles.championName} title={champion.user.name}>
-                    {champion.user.name}
+                  <span className={styles.rank}>{place.rank}</span>
+                  <strong className={styles.podiumName} title={player.user.name}>
+                    {player.user.name}
                   </strong>
-                  <span className={styles.championResult}>
-                    <strong>{getScore(sessionType, champion, stats)} {isLadderSession ? "W–L" : "pts"}</strong>
-                    <span>{formatPointDiff(pointDiff)} point diff</span>
-                    {champion.isGuest && <span>Guest</span>}
+                  <span className={styles.podiumScore}>
+                    {getScore(sessionType, player, stats)} {isLadderSession ? "W–L" : "pts"}
                   </span>
+                  {player.isGuest && <span className={styles.guestTag}>Guest</span>}
                 </MemberTag>
               </article>
             );
-          })()}
-
-          {runnerUps.length > 0 ? (
-            <div className={styles.runnerUpGrid}>
-              {runnerUps.map((player, index) => {
-                const stats = playerStatsByUserId.get(player.userId) ?? EMPTY_PLAYER_STATS;
-                const canOpenProfile =
-                  !!onOpenMember &&
-                  !player.isGuest &&
-                  (!profileMemberIds || profileMemberIds.includes(player.userId));
-                const MemberTag = canOpenProfile ? "button" : "div";
-
-                return (
-                  <article
-                    key={`${player.userId}-${celebrationRunId}`}
-                    className={`${styles.runnerUpCard} ${index === 0 ? styles.silverCard : styles.bronzeCard}`}
-                    aria-label={`${index === 0 ? "2nd" : "3rd"} place: ${player.user.name}`}
-                  >
-                    <MemberTag
-                      className={`${styles.runnerUpContent} ${canOpenProfile ? styles.memberLink : ""}`}
-                      {...(canOpenProfile
-                        ? {
-                            type: "button" as const,
-                            "aria-label": `View ${player.user.name}'s profile`,
-                            onClick: () => onOpenMember?.(player.userId),
-                          }
-                        : {})}
-                    >
-                      <Avatar
-                        name={player.user.name}
-                        avatarUrl={player.user.avatarUrl}
-                        size="lg"
-                        className={styles.runnerUpAvatar}
-                      />
-                      <span className={styles.runnerUpCopy}>
-                        <span className={styles.runnerUpLabel}>{index === 0 ? "2nd place" : "3rd place"}</span>
-                        <strong className={styles.runnerUpName} title={player.user.name}>
-                          {player.user.name}
-                        </strong>
-                        {player.isGuest ? <span className={styles.guestTag}>Guest</span> : null}
-                        <span className={styles.runnerUpScore}>
-                          {getScore(sessionType, player, stats)}
-                          <span>{isLadderSession ? "W–L" : "pts"}</span>
-                        </span>
-                      </span>
-                    </MemberTag>
-                  </article>
-                );
-              })}
-            </div>
-          ) : null}
+          })}
         </div>
       ) : players.length > 0 ? (
         <p className={styles.noGames}>No completed games yet.</p>

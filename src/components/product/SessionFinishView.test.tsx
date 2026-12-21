@@ -120,7 +120,7 @@ describe("SessionFinishView", () => {
     expect(container.textContent).toContain("20 Sep 2026");
     expect(container.querySelector("[data-celebrating]")?.getAttribute("data-celebrating")).toBe("false");
     expect(container.querySelector('[aria-label="Top finishers"]')?.textContent).toContain("Aiman Rahman");
-    expect(container.querySelector('[aria-label="Top finishers"]')?.textContent).toContain("+31 point diff");
+    expect(container.querySelector("tbody tr")?.textContent).toContain("+31");
     expect(container.querySelector("thead")?.textContent).toContain("Pts");
     const settings = container.querySelector("details");
     expect(settings?.open).toBe(false);
