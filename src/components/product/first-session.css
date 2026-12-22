@@ -81,3 +81,34 @@
 .sheet-content .player-search-empty p { margin: 0; color: var(--muted); font-size: 13px; }
 .player-search-empty span { overflow-wrap: anywhere; }
 .player-search-empty svg { flex: none; }
+
+.pc-content--Players {
+  --roster-gap: 14px;
+  overflow-anchor: none;
+}
+@media (min-width: 768px) {
+  .pc-content--Players { --roster-gap: 20px; }
+}
+.roster-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.roster-slot > div {
+  min-height: 0;
+  overflow: hidden;
+}
+/* Include the section gap in its expansion, even when the hint is hidden. */
+.pc-content--Players > .roster-slot { margin-top: calc(-1 * var(--roster-gap)); }
+.pc-content--Players > .roster-slot > div:not(:empty)::before {
+  content: "";
+  display: block;
+  height: var(--roster-gap);
+}
+.session-roster .roster-slot + .roster-slot .person { border-top: 1px solid var(--line); }
+.session-roster button.person { transition: opacity 160ms ease-out; }
+.pc-app .session-roster button.person:disabled { opacity: .72; }
+.session-roster .person-info small span { animation: roster-status 280ms ease-out; }
+@keyframes roster-status {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}

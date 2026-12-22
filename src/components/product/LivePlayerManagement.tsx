@@ -1,4 +1,5 @@
 "use client";
+import { useIsPresent } from "motion/react";
 
 import { DisclosureSummary } from "./DisclosureSummary";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -460,6 +461,7 @@ export function PlayerOptions({
     onSkipped: (result: SkipResult) => void;
   };
 }) {
+  const present = useIsPresent();
   const [optionsScreen, setOptionsScreen] = useState<PlayerOptionsScreen>("preferences");
   const [rename, setRename] = useState(selectedPlayer.user.name);
   const { busy, error, setError, run } = useAction(async () => { await onChanged(); });
@@ -510,7 +512,7 @@ export function PlayerOptions({
   }
 
   return (
-    <Sheet open title={optionsTitle} onClose={onClose} busy={busy}>
+    <Sheet open={present} propagateExit title={optionsTitle} onClose={onClose} busy={busy}>
       <div className="pm-player-options">
         {(!availability || optionsScreen !== "preferences") && (
           <button type="button" className="pm-back" onClick={back}>

@@ -67,9 +67,10 @@ type SheetProps = {
   busy?: boolean;
   open?: boolean;
   fitVisualViewport?: boolean;
+  propagateExit?: boolean;
 };
-export function Sheet({ open = true, ...props }: SheetProps) {
-  return <AnimatePresence>{open && <SheetDialog {...props} />}</AnimatePresence>;
+export function Sheet({ open = true, propagateExit, ...props }: SheetProps) {
+  return <AnimatePresence propagate={propagateExit}>{open && <SheetDialog {...props} />}</AnimatePresence>;
 }
 function SheetDialog({ title, onClose, children, footer, busy = false, fitVisualViewport = false }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);

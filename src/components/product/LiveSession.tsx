@@ -1,4 +1,5 @@
 "use client";
+import { AnimatePresence } from "motion/react";
 import { DisclosureSummary } from "./DisclosureSummary";
 import { useAppReady } from "@/components/app/AppStartup";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -95,6 +96,7 @@ import { saveScoreWithBackgroundRefresh, type ScoreSaveResponse } from "./scoreS
 import { ClubCollaboration, useClubCollaboration } from "./ClubCollaboration";
 import { SeriesScoreEditor } from "./SeriesScoreEditor";
 import { CourtHandoffStatus, CourtTransition } from "./CourtTransition";
+import { RosterTransition, trackRosterBottom } from "./RosterTransition";
 import { CourtPairingDetails } from "./CourtPairingDetails";
 import { SHARED_SESSION_REFRESH_MS, useSessionPolling } from "@/components/session/useSessionPolling";
 import { SessionShareSheet } from "@/components/session/SessionShareSheet";
@@ -786,18 +788,19 @@ export default function LiveSession({
     const paused = isRosterPlayerPaused(player);
     const state = paused ? "break" : player.skipNextMatchAt ? "skip" : undefined;
     const status = playerStatus(player);
+    const availabilityId = `availability-${paused && !playingCourtFor(player.userId) ? "break" : "active"}-${player.userId}`;
     const content = <>
       <Avatar name={player.user.name} url={player.user.avatarUrl} />
       <span className="person-info">
         <strong title={player.user.name}>{player.user.name}{ownsSessionSeat(player) && <span className="roster-you">You</span>}</strong>
-        <small id={`availability-${player.userId}`} title={status}>
-          <span data-state={state}>{status}</span> · {player.user.elo}
+        <small id={availabilityId} title={status}>
+          <span key={status} data-state={state}>{status}</span> · {player.user.elo}
         </small>
       </span>
     </>;
     return canOpenOptions(player) ? (
       <button type="button" key={player.userId} className="person" aria-haspopup="dialog"
-        aria-label={`Options for ${player.user.name}`} aria-describedby={`availability-${player.userId}`}
+        aria-label={`Options for ${player.user.name}`} aria-describedby={availabilityId}
         disabled={pauseOverlays[player.userId]?.pending}
         onClick={() => openOptions(player)}>
         {content}<DotsThreeVertical size={21} weight="bold" aria-hidden="true" />
@@ -1362,7 +1365,7 @@ export default function LiveSession({
       {s?.status === "ACTIVE" && canManage && <div className="session-finish-toolbar"><button type="button" className="secondary" onClick={openFinish}><SignOut size={17} />Finish session</button></div>}
       <Pager pages={ended ? ["results"] : s?.status !== "ACTIVE" ? [tab] : sessionTabs} active={ended ? "results" : tab} onChange={setTab} navigationRef={pagerNavigationRef}>{tab => <>
           <ErrorText
-            error={pauseError || resource.error || standings.error || (!sheet ? action.error : "")}
+            error={((tab !== "Players" || s?.status !== "ACTIVE") && pauseError) || resource.error || standings.error || (!sheet ? action.error : "")}
           />
           {!s && !resource.error && <p role="status">Loading session…</p>}
           {resource.error && !s && <button className="secondary" onClick={resource.retry}>Try again</button>}
@@ -1632,7 +1635,7 @@ export default function LiveSession({
             </>
           ) : s && tab === "Players" ? (
             <>
-              <div className="section-heading">
+              <div className="section-heading" ref={trackRosterBottom}>
                 <h2>Players</h2>
                 <div className="session-roster-tools">
                   <small>
@@ -1660,16 +1663,27 @@ export default function LiveSession({
                   </div>
                 </div>
               </div>
-              {playerNotice ? <p role="status" className="session-action-notice">{playerNotice}</p>
-                : hint(tab, canManageRoster && s.players.some(mayManagePlayer) ? "players" : participant ? "self" : undefined)}
+              <RosterTransition>
+                {pauseError ? <ErrorText key="error" error={pauseError} />
+                  : playerNotice ? <p key="notice" role="status" className="session-action-notice">{playerNotice}</p>
+                  : hint(tab, canManageRoster && s.players.some(mayManagePlayer) ? "players" : participant ? "self" : undefined)}
+              </RosterTransition>
               {canManageRoster && <button className="primary full" onClick={() => setPlayerManagement({ screen: "roster" })}><Plus size={18} />Add players</button>}
-              {activePlayers.length > 0 && <div className="roster session-roster">{activePlayers.map(rosterRow)}</div>}
-              {pausedPlayers.length > 0 && (
-                <section className="paused-players">
-                  <div className="section-heading"><h3>On break</h3></div>
-                  <div className="roster session-roster">{pausedPlayers.map(rosterRow)}</div>
-                </section>
-              )}
+              <RosterTransition>
+                {activePlayers.length > 0 && (
+                  <div key="active" className="roster session-roster">
+                    <RosterTransition>{activePlayers.map(rosterRow)}</RosterTransition>
+                  </div>
+                )}
+                {pausedPlayers.length > 0 && (
+                  <section key="paused" className="paused-players">
+                    <div className="section-heading"><h3>On break</h3></div>
+                    <div className="roster session-roster">
+                      <RosterTransition>{pausedPlayers.map(rosterRow)}</RosterTransition>
+                    </div>
+                  </section>
+                )}
+              </RosterTransition>
             </>
           ) : (
             s && (
@@ -2435,36 +2449,38 @@ export default function LiveSession({
             <p>No match queued yet.</p>
           )}
       </Sheet>
-      {s && optionsPlayer && <PlayerOptions
-        key={optionsPlayer.userId}
-        code={code} session={s}
-        player={{ ...optionsPlayer, isPaused: isRosterPlayerPaused(optionsPlayer) }}
-        canManage={canManageRoster && mayManagePlayer(optionsPlayer)}
-        manageableClubIds={manageableClubIds}
-        onClose={() => setOptionsPlayerId(null)}
-        onChanged={refresh}
-        availability={{
-          status: playerStatus(optionsPlayer),
-          playing: !!playingCourtFor(optionsPlayer.userId),
-          hasPlayed: !!sessionStats.get(optionsPlayer.userId)?.matchesPlayed,
-          onPause: () => {
-            setOptionsPlayerId(null);
-            void toggleRosterPlayerPause(optionsPlayer.userId, isRosterPlayerPaused(optionsPlayer));
-          },
-          onSkipped: ({ skipNextMatchAt, queuedMatchAffected, queuedMatch }) => {
-            setPauseError("");
-            if (queuedMatchAffected) setQueuedMatchOverlay(null);
-            resource.update(current => ({
-              ...(queuedMatchAffected ? applyQueuedMatch(current, queuedMatch ?? null) : current),
-              players: current.players.map(p => p.userId === optionsPlayer.userId
-                ? { ...p, skipNextMatchAt } : p),
-            }), { urgent: true });
-            const name = optionsPlayer.user.name;
-            setPlayerNotice(optionsPlayer.skipNextMatchAt ? `Skip cancelled for ${name}.`
-              : skipNextMatchAt ? `${name} will skip one turn.` : `${name} skipped the queued match.`);
-          },
-        }}
-      />}
+      <AnimatePresence>
+        {s && optionsPlayer && <PlayerOptions
+          key={optionsPlayer.userId}
+          code={code} session={s}
+          player={{ ...optionsPlayer, isPaused: isRosterPlayerPaused(optionsPlayer) }}
+          canManage={canManageRoster && mayManagePlayer(optionsPlayer)}
+          manageableClubIds={manageableClubIds}
+          onClose={() => setOptionsPlayerId(null)}
+          onChanged={refresh}
+          availability={{
+            status: playerStatus(optionsPlayer),
+            playing: !!playingCourtFor(optionsPlayer.userId),
+            hasPlayed: !!sessionStats.get(optionsPlayer.userId)?.matchesPlayed,
+            onPause: () => {
+              setOptionsPlayerId(null);
+              void toggleRosterPlayerPause(optionsPlayer.userId, isRosterPlayerPaused(optionsPlayer));
+            },
+            onSkipped: ({ skipNextMatchAt, queuedMatchAffected, queuedMatch }) => {
+              setPauseError("");
+              if (queuedMatchAffected) setQueuedMatchOverlay(null);
+              resource.update(current => ({
+                ...(queuedMatchAffected ? applyQueuedMatch(current, queuedMatch ?? null) : current),
+                players: current.players.map(p => p.userId === optionsPlayer.userId
+                  ? { ...p, skipNextMatchAt } : p),
+              }), { urgent: true });
+              const name = optionsPlayer.user.name;
+              setPlayerNotice(optionsPlayer.skipNextMatchAt ? `Skip cancelled for ${name}.`
+                : skipNextMatchAt ? `${name} will skip one turn.` : `${name} skipped the queued match.`);
+            },
+          }}
+        />}
+      </AnimatePresence>
       {s && <LivePlayerManagement
         initialScreen={playerManagement?.screen}
         playerStatus={playerStatus}
