@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectCurrentUi } from "./current-ui";
-import { signInAsAdmin } from "./helpers";
+import { playerAction, signInAsAdmin } from "./helpers";
 
 test("prepares Club Play and records a mixed match", async ({ page }) => {
   test.setTimeout(150_000);
@@ -18,10 +18,10 @@ test("prepares Club Play and records a mixed match", async ({ page }) => {
   await setup.getByRole("textbox", { name: "Session name" }).fill("E2E Club Play");
   await setup.getByRole("button", { name: "Add players" }).click();
   const roster = page.getByRole("dialog", { name: "Who’s playing?" });
-  for (const number of [1, 2, 3, 4]) {
+  for (const number of [1, 2, 3, 4, 5]) {
     await roster.getByRole("checkbox", { name: new RegExp(`Host Player ${number}`) }).check();
   }
-  await roster.getByRole("button", { name: "Done · 4 players" }).click();
+  await roster.getByRole("button", { name: "Done · 5 players" }).click();
   await setup.getByRole("radio", { name: /^Club Play/ }).check();
   await expect(setup.getByRole("checkbox", { name: "Mixed pairs" })).toBeChecked();
   await setup.getByText("More options", { exact: true }).click();
@@ -76,6 +76,20 @@ test("prepares Club Play and records a mixed match", async ({ page }) => {
   expect(started.ok(), `Start returned ${started.status()}: ${(await started.text()).slice(0, 200)}`).toBe(true);
   await expectCurrentUi(page, "session");
 
+  const nav = page.getByRole("navigation", { name: "Session navigation" });
+  const name = "Host Player 5";
+  const row = page.getByRole("button", { name: `Options for ${name}`, exact: true });
+  const paused = page.locator(".paused-players");
+  const pauseResponse = () => page.waitForResponse(response =>
+    new URL(response.url()).pathname === `${endpoint}/pause-player` && response.request().method() === "POST"
+  );
+  await nav.getByRole("button", { name: "Players", exact: true }).click();
+  const pausing = pauseResponse();
+  await playerAction(page, name, "Pause");
+  expect((await pausing).ok()).toBe(true);
+  await expect(paused).toContainText(name);
+  await nav.getByRole("button", { name: "Courts", exact: true }).click();
+
   const generationResponse = page.waitForResponse(response =>
     new URL(response.url()).pathname === `${endpoint}/generate-match` && response.request().method() === "POST"
   );
@@ -98,6 +112,24 @@ test("prepares Club Play and records a mixed match", async ({ page }) => {
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Team 1 score" })).toHaveCount(0);
 
+  await nav.getByRole("button", { name: "Players", exact: true }).click();
+  await expect(paused).toContainText(name);
+  const resuming = pauseResponse();
+  await playerAction(page, name, "Resume");
+  const resumed = await resuming;
+  expect(resumed.status()).toBe(200);
+  await expect(paused).toHaveCount(0);
+  await expect(row).toContainText("Waiting");
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(row).toContainText("Waiting");
+  // Leave exactly four players so the next draw must include the returnee.
+  const otherPause = pauseResponse();
+  await playerAction(page, "Host Player 1", "Pause");
+  expect((await otherPause).ok()).toBe(true);
+  await expect(paused).toContainText("Host Player 1");
+  await expect(paused).not.toContainText(name);
+  await nav.getByRole("button", { name: "Courts", exact: true }).click();
+
   // New courts are visible before the follow-up session read completes.
   // Navigation must work during that window without permitting another write.
   const refresh = Promise.withResolvers<void>();
@@ -109,6 +141,9 @@ test("prepares Club Play and records a mixed match", async ({ page }) => {
     const refreshing = page.waitForRequest(request => new URL(request.url()).pathname === endpoint);
     await page.getByRole("button", { name: "Create matches", exact: true }).click();
     await refreshing;
+    await nav.getByRole("button", { name: "Players", exact: true }).click();
+    await expect(row).toContainText("Playing on Court");
+    await nav.getByRole("button", { name: "Courts", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Team 1 score" })).toBeVisible();
     await page.getByRole("button", { name: "More options", exact: true }).click();
     const options = page.getByRole("dialog", { name: "Options", exact: true });
@@ -125,4 +160,8 @@ test("prepares Club Play and records a mixed match", async ({ page }) => {
   await expect(history.getByRole("heading", { name: "E2E Club Play" })).toBeVisible();
   await expect(history.getByText("Club Play · 1 completed match", { exact: true })).toBeVisible();
   await expect(history.getByLabel("21 to 19")).toBeVisible();
+  await page.goto(`/session/${code}?tab=players`);
+  await expectCurrentUi(page, "session");
+  await expect(row).toContainText("Playing on Court");
+  await expect(paused).not.toContainText(name);
 });

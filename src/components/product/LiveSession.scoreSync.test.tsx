@@ -77,6 +77,47 @@ describe("live score saves with the real session controller", () => {
     await act(async () => root.render(<LiveSession code="SCORE1" activeTab={activeTab} onBack={() => {}} onEnded={async () => {}} />));
   };
 
+  it("does not revive a scored break on refresh or turn it into a pause after the next game", async () => {
+    const snapshot = session();
+    snapshot.type = "CLUB_PLAY";
+    const nextCourt = snapshot.courts[0];
+    snapshot.courts = [];
+    const player = snapshot.players[0];
+    player.isPaused = true;
+    player.ladderEntryAt = "2026-12-20T08:00:00.000Z";
+    const resumedAt = "2026-12-20T08:30:00.000Z";
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/leaderboard")) return json({ currentLeaderboard: [] });
+      if (url.endsWith("/pause-player")) return json({
+        playerId: player.userId, isPaused: false, ladderEntryAt: resumedAt, queuedMatchAffected: true, queuedMatch: null,
+      });
+      if (url === "/api/sessions/SCORE1") return json(snapshot);
+      throw new Error(`Unexpected request: ${url}`);
+    }));
+    await render("Players");
+    const row = () => container.querySelector<HTMLButtonElement>('[aria-label="Options for Player a"]')!;
+    expect(row().closest(".paused-players")).toBeTruthy();
+    // The score read and the next court read still carry the old roster.
+    snapshot.resultsRevision = 1;
+    await act(async () => row().click());
+    await act(async () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+      .find(button => button.textContent === "Resume")!.click());
+    expect(container.textContent).toContain("Player a is ready to play again.");
+    expect(row().textContent).toContain("Waiting");
+    snapshot.players[1].sessionPoints = 21;
+    await clickRefresh();
+    expect.soft(row().closest(".paused-players")).toBeNull();
+    snapshot.courts = [nextCourt];
+    await clickRefresh();
+    expect(row().textContent).toContain("Playing on Court 1");
+    expect(row().textContent).not.toContain("Break after this game");
+
+    // Another genuine pause from this point on must still be visible.
+    player.ladderEntryAt = resumedAt;
+    await clickRefresh();
+    expect(row().textContent).toContain("Break after this game");
+  });
+
   it("preloads standings, reuses them across tabs and reloads visible standings once per refresh", async () => {
     let snapshot = session();
     const fetchMock = vi.fn(async (url: string) => {

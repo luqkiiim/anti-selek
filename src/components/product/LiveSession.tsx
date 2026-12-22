@@ -80,6 +80,7 @@ import { classifyCourtGroupSnapshot, getCourtGroupTypeLabel } from "@/lib/player
 import { CourtMatchCreateMenu, SessionMatchCreationToolbar } from "./SessionMatchCreationControls";
 import {
   applyGeneratedMatches,
+  applyPlayerPaused,
   applyQueuedMatch,
   applyUndoneCourtMatch,
   applyScoreApproval,
@@ -160,6 +161,7 @@ type PlayerPauseOverlay = {
   conflictingRefreshes: number;
 };
 type PausePlayerResponse = {
+  ladderEntryAt?: string;
   queuedMatchAffected?: boolean;
   queuedMatch?: SessionData["queuedMatch"];
 };
@@ -802,6 +804,9 @@ export default function LiveSession({
         playerId: userId,
         isPaused,
       });
+      // Commit the confirmed status to the roster used for court eligibility.
+      // This also invalidates any score read started before the pause response.
+      resource.update(current => applyPlayerPaused(current, userId, isPaused, data.ladderEntryAt), { urgent: true });
       const playerName = s?.players.find(player => player.userId === userId)?.user.name ?? "Player";
       setPlayerNotice(isPaused
         ? playingCourtFor(userId) ? `${playerName} will pause after this game.` : `${playerName} is on break.`

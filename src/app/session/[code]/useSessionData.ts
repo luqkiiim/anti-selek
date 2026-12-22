@@ -42,6 +42,25 @@ function hasOlderScores(current: SessionData, incoming: SessionData) {
   });
 }
 
+// Resuming after a score advances ladderEntryAt. A delayed roster may
+// still show the earlier break even when its score or court data is useful.
+function mergeSessionRead(current: SessionData | null, incoming: SessionData): SessionData {
+  if (!current || current.id !== incoming.id) return incoming;
+  if (hasOlderScores(current, incoming)) return current;
+  if (incoming.status !== "ACTIVE") return incoming;
+
+  const previous = new Map(current.players.map(player => [player.userId, player]));
+  const players = incoming.players.map(player => {
+    const known = previous.get(player.userId);
+    if (known?.ladderEntryAt && player.ladderEntryAt &&
+        Date.parse(known.ladderEntryAt) > Date.parse(player.ladderEntryAt)) {
+      return { ...player, isPaused: known.isPaused, ladderEntryAt: known.ladderEntryAt };
+    }
+    return player;
+  });
+  return { ...incoming, players };
+}
+
 type SessionRead = { data: SessionData; checkedAt: number } | "retry" | undefined;
 
 export function useSessionData({
@@ -178,9 +197,7 @@ export function useSessionData({
           // A read can start after a save yet still contain its previous score.
           // Compare at application time so an accepted mutation cannot be undone
           // by a queued refresh. Newer revisions still allow corrections/reopens.
-          setSessionData(current => current && hasOlderScores(current, data as SessionData)
-            ? current
-            : data as SessionData);
+          setSessionData(current => mergeSessionRead(current, snapshot));
           setInitialLoadError(null);
           setIsInitialLoadPending(false);
         });
