@@ -554,13 +554,15 @@
   overflow: clip;
   overflow-clip-margin: 6px;
 }
+.court-content:has(> .court-panel[inert]),
+.court-extras:has(> .court-panel[inert]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
 .court-panel {
   display: flow-root;
-}
-.court-panel[inert] {
-  position: absolute;
-  inset: 0 0 auto;
-  pointer-events: none;
+  grid-area: 1 / 1;
 }
 .court-extras {
   margin-top: calc(-1 * var(--court-gap));

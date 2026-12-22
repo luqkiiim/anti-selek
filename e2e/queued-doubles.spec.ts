@@ -27,7 +27,54 @@ async function seedDoublesCourt(db: PrismaClient, code: string, pauseOne = false
     team2Player1Id: players[2].id, team2Player2Id: players[3].id,
   } });
   await db.court.update({ where: { id: courtId }, data: { currentMatchId: current.id } });
+  return session.id;
 }
+
+test("scoring the last court keeps the viewport still until the card starts shrinking", async ({ page }) => {
+  const db = new PrismaClient({ datasources: { db: { url: e2eDatabaseUrl } } });
+  const code = "bottom-court-e2e";
+  try {
+    const sessionId = await seedDoublesCourt(db, code);
+    await db.court.create({ data: { sessionId, courtNumber: 2 } });
+  } finally {
+    await db.$disconnect();
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAsAdmin(page);
+  await page.goto(`/session/${code}?tab=courts`);
+  await expectCurrentUi(page, "session");
+  await page.getByRole("button", { name: "Create matches" }).click();
+  const court = page.locator(".court-card").last();
+  await court.getByLabel("Team 1 score").fill("21");
+  await court.getByLabel("Team 2 score").fill("18");
+  await court.getByRole("button", { name: "Save score" }).click();
+  const confirm = court.getByRole("button", { name: "Confirm", exact: true });
+  await expect(confirm).toBeEnabled();
+  await court.evaluate(node => {
+    const panel = node.closest(".pager-page")!;
+    panel.scrollTop = panel.scrollHeight;
+  });
+
+  // Sample the first frame containing the replacement controls, before the
+  // confirmation fades. The final scroll offset alone misses a one-frame jump.
+  const [shift] = await Promise.all([
+    court.evaluate(node => {
+      const top = node.getBoundingClientRect().top;
+      return new Promise<number>(resolve => {
+        const observer = new MutationObserver(() => {
+          if (!node.querySelector('[aria-label="Match options for Court 2"]')) return;
+          observer.disconnect();
+          requestAnimationFrame(() => resolve(node.getBoundingClientRect().top - top));
+        });
+        observer.observe(node, { childList: true, subtree: true });
+      });
+    }),
+    confirm.click(),
+  ]);
+  expect(Math.abs(shift)).toBeLessThan(2);
+  await expect(court.getByRole("button", { name: "Match options for Court 2" })).toBeVisible();
+});
 
 test("hosts can choose a doubles type from a live session on mobile", async ({ page }) => {
   const db = new PrismaClient({ datasources: { db: { url: e2eDatabaseUrl } } });

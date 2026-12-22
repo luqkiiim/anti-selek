@@ -50,8 +50,8 @@ function CourtPanel({ children, court }: { children: ReactNode; court?: CourtCha
   );
 }
 
-// Keep the outgoing panel for the fade only. The live panel sets the final
-// height, so later refreshes and edits can reflow normally without a timer.
+// Stack both panels in flow until the resize starts. Taking the outgoing
+// panel out of flow before measuring clamps scrollTop on the last court.
 export function CourtTransition({ revision, court, children }: {
   revision: string;
   court?: CourtChange;
@@ -63,11 +63,12 @@ export function CourtTransition({ revision, court, children }: {
   useLayoutEffect(() => {
     const node = container.current;
     const outgoing = node?.querySelector<HTMLElement>(":scope > [inert]");
-    if (!node || !outgoing || reduced) return;
+    const incoming = node?.querySelector<HTMLElement>(":scope > .court-panel:not([inert])");
+    if (!node || !outgoing || !incoming || reduced) return;
     // All affected rows must resize together. Otherwise the toolbar first
     // pushes the next court down before the saved court pulls it back up.
     const from = outgoing.getBoundingClientRect().height;
-    const to = node.getBoundingClientRect().height;
+    const to = incoming.getBoundingClientRect().height;
     if (from === to) return;
     const resize = node.animate([{ height: from + "px" }, { height: to + "px" }], {
       delay: 340, duration: 420, easing: `cubic-bezier(${ease})`, fill: "backwards",
