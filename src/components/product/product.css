@@ -547,6 +547,58 @@
   padding: 15px;
   box-shadow: 0 3px 10px #29144003;
 }
+.court-content,
+.court-extras {
+  position: relative;
+  min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.court-panel {
+  display: flow-root;
+}
+.court-panel[inert] {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.court-extras {
+  margin-top: calc(-1 * var(--court-gap));
+}
+.court-extras .court-panel:not(:empty) {
+  display: grid;
+  padding-top: var(--court-gap);
+}
+.court-card:has(.primary[aria-busy="true"]) .court-player-action:disabled {
+  opacity: 1;
+}
+.court-card:has(.court-panel[inert]) {
+  animation: court-saved 490ms ease-out;
+}
+.court-content .court-panel[inert] .primary {
+  position: relative;
+  color: transparent;
+  opacity: 1;
+  background: #25835e;
+  box-shadow: 0 3px 0 #196246;
+}
+.court-content .court-panel[inert] .primary::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 17px;
+  border: solid white;
+  border-width: 0 3px 3px 0;
+  transform: translateY(-2px) rotate(45deg);
+  animation: court-check 180ms ease-out;
+}
+@keyframes court-check {
+  from { opacity: 0; transform: translateY(-2px) rotate(45deg) scale(.6); }
+}
+@keyframes court-saved {
+  0%, 100% { background: #fffdfb; }
+  40%, 65% { background: #e7f7ed; border-color: #9bd6b8; }
+}
 .court-card[data-incoming-match] {
   position: relative;
 }
@@ -557,16 +609,19 @@
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  animation: court-handoff-highlight 650ms ease-out;
+  animation: court-handoff-highlight 650ms 420ms ease-out;
 }
-.court-card[data-incoming-match] .team-players {
-  animation: court-handoff-players 300ms ease-out;
+.court-card[data-incoming-match] .court-panel:not([inert]) .team-players {
+  animation: court-handoff-players 300ms 420ms ease-out;
 }
-.court-handoff-status:not(:empty) {
-  margin-top: 6px;
+.court-handoff-status {
   color: #5e328a;
   font-size: 12px;
   font-weight: 800;
+}
+.court-handoff-status span {
+  display: block;
+  padding-top: 6px;
 }
 @keyframes court-handoff-highlight {
   from { opacity: 1; }
@@ -1504,7 +1559,9 @@ button.live-settings-switch {
   font-weight: 800 !important;
 }
 .pc-app .pc-content:has(.court-card) {
-  gap: 12px;
+  --court-gap: 12px;
+  gap: var(--court-gap);
+  overflow-anchor: none;
 }
 .sheet-content .muted {
   color: #80718b;

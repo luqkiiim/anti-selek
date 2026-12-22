@@ -64,7 +64,8 @@ export function SeriesScoreEditor({
         finalize,
         scoreRevision: draft?.revision ?? match.scoreRevision ?? 0,
       });
-      setDraft(null);
+      // Keep all games visible while the completed court fades out.
+      if (response.status !== "COMPLETED") setDraft(null);
       await onSaved(response);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {

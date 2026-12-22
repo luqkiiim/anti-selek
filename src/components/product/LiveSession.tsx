@@ -94,6 +94,7 @@ import { MatchStatus } from "@/types/enums";
 import { saveScoreWithBackgroundRefresh, type ScoreSaveResponse } from "./scoreSave";
 import { ClubCollaboration, useClubCollaboration } from "./ClubCollaboration";
 import { SeriesScoreEditor } from "./SeriesScoreEditor";
+import { CourtHandoffStatus, CourtTransition } from "./CourtTransition";
 import { CourtPairingDetails } from "./CourtPairingDetails";
 import { SHARED_SESSION_REFRESH_MS, useSessionPolling } from "@/components/session/useSessionPolling";
 import { SessionShareSheet } from "@/components/session/SessionShareSheet";
@@ -286,6 +287,7 @@ export default function LiveSession({
   const savingScoreMatchIdsRef = useRef(new Set<string>());
   const [finishReview, setFinishReview] = useState<UnfinishedMatchReview[]>([]);
   const [finishUncertain, setFinishUncertain] = useState(false);
+  const [lastScored, setLastScored] = useState<Record<string, string>>({});
   const [courtHandoffs, setCourtHandoffs] = useState<Record<string, CourtHandoff>>({});
   useEffect(() => {
     const handoffs = Object.values(courtHandoffs);
@@ -502,6 +504,8 @@ export default function LiveSession({
     const completed = response.status === MatchStatus.COMPLETED;
     const incoming = response.autoAssignedMatch;
     if (completed) {
+      setLastScored(current => ({ ...current, [court.id]: response.id }));
+      if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(12);
       setQueuedMatchOverlay(null);
       const destination = s?.courts.find(candidate => candidate.id === incoming?.courtId);
       if (s && incoming && destination) {
@@ -1418,24 +1422,28 @@ export default function LiveSession({
                 </small>
               </div>
               <InterclubScoreboard session={s} />
-              {hint(tab, courtHint)}
-              {canManage && !lineupMode && (creatableOpenCourtIds.length > 0 || canQueueNextMatch) && (
-                <SessionMatchCreationToolbar
-                  isHost={canManage && !lineupMode}
-                  isActive={s.status === "ACTIVE"}
-                  hasQueuedMatch={!!s.queuedMatch}
-                  creatableOpenCourtIds={creatableOpenCourtIds}
-                  canQueueNextMatch={canQueueNextMatch}
-                  creatingMatches={action.busy}
-                  creatingQueuedMatch={action.busy}
-                  onGenerateMatch={(body) => void action.run(() => generateMatch(body))}
-                  players={s.players}
-                  courts={s.courts}
-                  onQueueNextMatch={(matchType) => void action.run(() =>
-                    changeQueuedMatch("POST", matchType ? { matchType } : undefined)
-                  )}
-                />
-              )}
+              <CourtTransition revision={courtHint ?? ""}>
+                {hint(tab, courtHint)}
+              </CourtTransition>
+              <CourtTransition revision={canQueueNextMatch ? "queue" : creatableOpenCourtIds.length ? "create" : ""}>
+                {canManage && !lineupMode && (creatableOpenCourtIds.length > 0 || canQueueNextMatch) && (
+                  <SessionMatchCreationToolbar
+                    isHost={canManage && !lineupMode}
+                    isActive={s.status === "ACTIVE"}
+                    hasQueuedMatch={!!s.queuedMatch}
+                    creatableOpenCourtIds={creatableOpenCourtIds}
+                    canQueueNextMatch={canQueueNextMatch}
+                    creatingMatches={action.busy}
+                    creatingQueuedMatch={action.busy}
+                    onGenerateMatch={(body) => void action.run(() => generateMatch(body))}
+                    players={s.players}
+                    courts={s.courts}
+                    onQueueNextMatch={(matchType) => void action.run(() =>
+                      changeQueuedMatch("POST", matchType ? { matchType } : undefined)
+                    )}
+                  />
+                )}
+              </CourtTransition>
               {s.courts.map(court => {
                 const match = court.currentMatch;
                 const groupLabel = matchGroupLabel(match);
@@ -1446,164 +1454,168 @@ export default function LiveSession({
                     {incomingMatchId && (
                       <span className="court-handoff-highlight" key={incomingMatchId} aria-hidden="true" />
                     )}
-                    <div className="section-heading">
-                      <div className="court-heading-title">
-                        <h3>{court.label || "Court " + court.courtNumber}</h3>
-                        {groupLabel && <span className="court-group-label">{groupLabel}</span>}
+                    <CourtTransition scored revision={lastScored[court.id] ?? ""}>
+                      <div className="section-heading">
+                        <div className="court-heading-title">
+                          <h3>{court.label || "Court " + court.courtNumber}</h3>
+                          {groupLabel && <span className="court-group-label">{groupLabel}</span>}
+                        </div>
+                        <div className="court-heading-actions">
+                          {match && (
+                            <button
+                              className="icon-button court-more"
+                              aria-label={`${court.label || "Court " + court.courtNumber} options`}
+                              onClick={() => openCourtControls(court)}
+                            >
+                              <DotsThree size={23} />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="court-heading-actions">
-                        {match && (
-                          <button
-                            className="icon-button court-more"
-                            aria-label={`${court.label || "Court " + court.courtNumber} options`}
-                            onClick={() => openCourtControls(court)}
-                          >
-                            <DotsThree size={23} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <div className="court-handoff-status" role="status">{message}</div>
-                    {match ? (
-                      <>
-                        {[
-                          [match.team1User1, match.team1User2],
-                          [match.team2User1, match.team2User2],
-                        ].map((team, i) => (
-                          <div className="team-row" key={`${match.id}-${i}`}>
-                            <div className="team-players">
-                              {team.map((player) => canManage && !lineupMode ? (
-                                <button
-                                  type="button"
-                                  className="match-player court-player-action"
-                                  key={player.id}
-                                  aria-label={`Player actions for ${player.name}`}
-                                  disabled={action.busy || savingScoreMatchIds.has(match.id)}
-                                  onClick={() => openCourtPlayerActions(court, player)}
-                                >
-                                  <Avatar name={player.name} url={player.avatarUrl} />
-                                  <strong>{player.name}</strong>
-                                  <CaretRight size={14} aria-hidden="true" />
-                                </button>
+                      <CourtHandoffStatus message={message} />
+                      {match ? (
+                        <>
+                          {[
+                            [match.team1User1, match.team1User2],
+                            [match.team2User1, match.team2User2],
+                          ].map((team, i) => (
+                            <div className="team-row" key={`${match.id}-${i}`}>
+                              <div className="team-players">
+                                {team.map((player) => canManage && !lineupMode ? (
+                                  <button
+                                    type="button"
+                                    className="match-player court-player-action"
+                                    key={player.id}
+                                    aria-label={`Player actions for ${player.name}`}
+                                    disabled={action.busy || savingScoreMatchIds.has(match.id)}
+                                    onClick={() => openCourtPlayerActions(court, player)}
+                                  >
+                                    <Avatar name={player.name} url={player.avatarUrl} />
+                                    <strong>{player.name}</strong>
+                                    <CaretRight size={14} aria-hidden="true" />
+                                  </button>
+                                ) : (
+                                  <span className="match-player" key={player.id}>
+                                    <Avatar name={player.name} url={player.avatarUrl} />
+                                    <strong>{player.name}</strong>
+                                  </span>
+                                ))}
+                              </div>
+                              {match.scoringFormat === "BEST_OF_THREE" ? null : maySubmitScore(match) ? (
+                                <>
+                                  <input
+                                    ref={(node) => {
+                                      scoreRefs.current[`${match.id}-${i}`] = node;
+                                    }}
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    maxLength={isCollaboration ? 16 : 2}
+                                    aria-label={"Team " + (i + 1) + " score"}
+                                    disabled={savingScoreMatchIds.has(match.id)}
+                                    value={score(match)[i]}
+                                    onChange={(e) =>
+                                      update(match, i, e.target.value, "court")
+                                    }
+                                  />
+                                </>
                               ) : (
-                                <span className="match-player" key={player.id}>
-                                  <Avatar name={player.name} url={player.avatarUrl} />
-                                  <strong>{player.name}</strong>
+                                <span className="score-placeholder">
+                                  {score(match)[i]}
                                 </span>
-                              ))}
+                              )}
                             </div>
-                            {match.scoringFormat === "BEST_OF_THREE" ? null : maySubmitScore(match) ? (
-                              <>
-                                <input
-                                  ref={(node) => {
-                                    scoreRefs.current[`${match.id}-${i}`] = node;
-                                  }}
-                                  type="text"
-                                  inputMode="numeric"
-                                  pattern="[0-9]*"
-                                  maxLength={isCollaboration ? 16 : 2}
-                                  aria-label={"Team " + (i + 1) + " score"}
-                                  disabled={savingScoreMatchIds.has(match.id)}
-                                  value={score(match)[i]}
-                                  onChange={(e) =>
-                                    update(match, i, e.target.value, "court")
-                                  }
-                                />
-                              </>
-                            ) : (
-                              <span className="score-placeholder">
-                                {score(match)[i]}
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                        {match.scoringFormat === "BEST_OF_THREE" && (
-                          <SeriesScoreEditor key={match.id} match={match} canEdit={maySubmitScore(match)} onSaved={async (response) => {
-                            if (response?.status === MatchStatus.COMPLETED) {
-                              applyScoreResult(court, response);
-                              void refresh().catch(() => {});
-                              return;
-                            }
-                            await refresh();
-                          }} />
-                        )}
-                        <ErrorText error={scoreErrors[match.id] ?? ""} />
-                        {maySubmitScore(match) && match.scoringFormat !== "BEST_OF_THREE" && (
-                          <button
-                            className="primary"
-                            disabled={action.busy || savingScoreMatchIds.has(match.id)}
-                            aria-busy={savingScoreMatchIds.has(match.id)}
-                            onClick={() => confirmScore(court, match)}
-                          >
-                            {confirmingMatchIds.has(match.id) ? "Confirm" : "Save score"}
-                          </button>
-                        )}
-                        {match.status === MatchStatus.PENDING_APPROVAL && <div className="pending-score-actions">
-                          <p role="status">Waiting for score approval</p>
-                          {mayApproveScore(match) && <button className="primary" disabled={savingScoreMatchIds.has(match.id)} onClick={() => void pendingScoreAction(court, match, "approve")}>Approve score</button>}
-                          {canManageRoster && <button className="secondary full" disabled={savingScoreMatchIds.has(match.id)} onClick={() => void pendingScoreAction(court, match, "reopen")}>Edit score</button>}
-                        </div>}
-                      </>
-                    ) : (
-                      <>
-                        <CourtMatchCreateMenu
-                          isHost={canManage && !lineupMode}
-                          isActive={s.status === "ACTIVE"}
-                          court={court}
-                          players={s.players}
-                          courts={s.courts}
-                          queuedMatch={s.queuedMatch ?? null}
-                          isCreating={action.busy}
-                          onGenerateMatch={(courtId, matchType) => void action.run(() => generateMatch({ courtId, ...(matchType ? { matchType } : {}) }))}
-                          onOpenManualMatch={(courtId) => startManual({ kind: "court", courtId })}
-                        />
-                      </>
-                    )}
+                          ))}
+                          {match.scoringFormat === "BEST_OF_THREE" && (
+                            <SeriesScoreEditor key={match.id} match={match} canEdit={maySubmitScore(match)} onSaved={async (response) => {
+                              if (response?.status === MatchStatus.COMPLETED) {
+                                applyScoreResult(court, response);
+                                void refresh().catch(() => {});
+                                return;
+                              }
+                              await refresh();
+                            }} />
+                          )}
+                          <ErrorText error={scoreErrors[match.id] ?? ""} />
+                          {maySubmitScore(match) && match.scoringFormat !== "BEST_OF_THREE" && (
+                            <button
+                              className="primary"
+                              disabled={action.busy || savingScoreMatchIds.has(match.id)}
+                              aria-busy={savingScoreMatchIds.has(match.id)}
+                              onClick={() => confirmScore(court, match)}
+                            >
+                              {confirmingMatchIds.has(match.id) ? "Confirm" : "Save score"}
+                            </button>
+                          )}
+                          {match.status === MatchStatus.PENDING_APPROVAL && <div className="pending-score-actions">
+                            <p role="status">Waiting for score approval</p>
+                            {mayApproveScore(match) && <button className="primary" disabled={savingScoreMatchIds.has(match.id)} onClick={() => void pendingScoreAction(court, match, "approve")}>Approve score</button>}
+                            {canManageRoster && <button className="secondary full" disabled={savingScoreMatchIds.has(match.id)} onClick={() => void pendingScoreAction(court, match, "reopen")}>Edit score</button>}
+                          </div>}
+                        </>
+                      ) : (
+                        <>
+                          <CourtMatchCreateMenu
+                            isHost={canManage && !lineupMode}
+                            isActive={s.status === "ACTIVE"}
+                            court={court}
+                            players={s.players}
+                            courts={s.courts}
+                            queuedMatch={s.queuedMatch ?? null}
+                            isCreating={action.busy}
+                            onGenerateMatch={(courtId, matchType) => void action.run(() => generateMatch({ courtId, ...(matchType ? { matchType } : {}) }))}
+                            onOpenManualMatch={(courtId) => startManual({ kind: "court", courtId })}
+                          />
+                        </>
+                      )}
+                    </CourtTransition>
                   </section>
                 );
               })}
-              {queued && (
-                <button className="next-up" aria-label="Next up options" onClick={openNextControls}>
-                  <Clock size={21} />
-                  <span>
-                    <span className="next-up-heading">
-                      <strong>Next up</strong>
-                      {queued.requestedMatchType && (
-                        <span className="court-group-label">{getDoublesTypeLabel(queued.requestedMatchType)}</span>
-                      )}
-                      {queuedGroupLabel && <span className="court-group-label">{queuedGroupLabel}</span>}
-                    </span>
-                    <span className="next-up-teams">
-                      <span className="next-up-team">
-                        {[queued.team1User1, queued.team1User2].map((player) => (
-                          <span className="match-player" key={player.id}>
-                            <Avatar name={player.name} url={player.avatarUrl} />
-                            <strong>{player.name}</strong>
-                          </span>
-                        ))}
+              <CourtTransition revision={queued?.id ?? (canQueueNextMatch ? "manual" : "")}>
+                {queued && (
+                  <button className="next-up" aria-label="Next up options" onClick={openNextControls}>
+                    <Clock size={21} />
+                    <span>
+                      <span className="next-up-heading">
+                        <strong>Next up</strong>
+                        {queued.requestedMatchType && (
+                          <span className="court-group-label">{getDoublesTypeLabel(queued.requestedMatchType)}</span>
+                        )}
+                        {queuedGroupLabel && <span className="court-group-label">{queuedGroupLabel}</span>}
                       </span>
-                      <b>vs</b>
-                      <span className="next-up-team">
-                        {[queued.team2User1, queued.team2User2].map((player) => (
-                          <span className="match-player" key={player.id}>
-                            <Avatar name={player.name} url={player.avatarUrl} />
-                            <strong>{player.name}</strong>
-                          </span>
-                        ))}
+                      <span className="next-up-teams">
+                        <span className="next-up-team">
+                          {[queued.team1User1, queued.team1User2].map((player) => (
+                            <span className="match-player" key={player.id}>
+                              <Avatar name={player.name} url={player.avatarUrl} />
+                              <strong>{player.name}</strong>
+                            </span>
+                          ))}
+                        </span>
+                        <b>vs</b>
+                        <span className="next-up-team">
+                          {[queued.team2User1, queued.team2User2].map((player) => (
+                            <span className="match-player" key={player.id}>
+                              <Avatar name={player.name} url={player.avatarUrl} />
+                              <strong>{player.name}</strong>
+                            </span>
+                          ))}
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <DotsThree size={23} />
-                </button>
-              )}
-              {canManage && !lineupMode && !queued && s.courts.length > 0 && s.courts.every((court) => !!court.currentMatch) && s.players.filter((player) => !player.isPaused && !playingCourtFor(player.userId)).length >= 4 && (
-                <button
-                  className="secondary full"
-                  onClick={() => startManual({ kind: "queue", replaceQueuedMatch: false })}
-                >
-                  Choose next match manually
-                </button>
-              )}
+                    <DotsThree size={23} />
+                  </button>
+                )}
+                {canManage && !lineupMode && !queued && s.courts.length > 0 && s.courts.every((court) => !!court.currentMatch) && s.players.filter((player) => !player.isPaused && !playingCourtFor(player.userId)).length >= 4 && (
+                  <button
+                    className="secondary full"
+                    onClick={() => startManual({ kind: "queue", replaceQueuedMatch: false })}
+                  >
+                    Choose next match manually
+                  </button>
+                )}
+              </CourtTransition>
             </>
           ) : s && tab === "Players" ? (
             <>
