@@ -572,17 +572,17 @@
 .court-card:has(.primary[aria-busy="true"]) .court-player-action:disabled {
   opacity: 1;
 }
-.court-card:has(.court-panel[inert]) {
+.court-card:has([data-court-change="scored"] > .court-panel[inert]) {
   animation: court-saved 490ms ease-out;
 }
-.court-content .court-panel[inert] .primary {
+[data-court-change="scored"] > .court-panel[inert] .primary {
   position: relative;
   color: transparent;
   opacity: 1;
   background: #25835e;
   box-shadow: 0 3px 0 #196246;
 }
-.court-content .court-panel[inert] .primary::after {
+[data-court-change="scored"] > .court-panel[inert] .primary::after {
   content: "";
   position: absolute;
   width: 9px;

@@ -22,17 +22,26 @@ export function CourtHandoffStatus({ message }: { message?: string }) {
   );
 }
 
-function CourtPanel({ children, scored }: { children: ReactNode; scored: boolean }) {
+type CourtChange = "initial" | "created" | "scored";
+
+function CourtPanel({ children, court }: { children: ReactNode; court?: CourtChange }) {
   const present = useIsPresent();
+  // Begin the crossfade before the empty court finishes expanding.
+  const entering = court === "created"
+    ? { duration: 0.46, delay: 0.28, ease }
+    : { duration: 0.26, delay: 0.42, ease };
   return (
     <motion.div
       className="court-panel"
       inert={!present}
       aria-hidden={!present || undefined}
-      initial={{ opacity: 0, visibility: "hidden" }}
-      animate={{ opacity: 1, visibility: "visible", transition: { duration: 0.26, delay: 0.42, ease } }}
+      initial={{ opacity: 0, visibility: "hidden", y: court === "created" ? 6 : 0 }}
+      animate={{
+        opacity: 1, visibility: "visible", y: 0,
+        transition: entering,
+      }}
       exit={{
-        opacity: 0, scale: scored ? 0.96 : 1,
+        opacity: 0, scale: court ? 0.96 : 1,
         transition: { duration: 0.22, delay: 0.26, ease },
       }}
     >
@@ -43,9 +52,9 @@ function CourtPanel({ children, scored }: { children: ReactNode; scored: boolean
 
 // Keep the outgoing panel for the fade only. The live panel sets the final
 // height, so later refreshes and edits can reflow normally without a timer.
-export function CourtTransition({ revision, scored = false, children }: {
+export function CourtTransition({ revision, court, children }: {
   revision: string;
-  scored?: boolean;
+  court?: CourtChange;
   children: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -67,9 +76,9 @@ export function CourtTransition({ revision, scored = false, children }: {
   }, [revision, reduced]);
 
   return (
-    <div ref={container} className={scored ? "court-content" : "court-extras"}>
+    <div ref={container} className={court ? "court-content" : "court-extras"} data-court-change={court}>
       <AnimatePresence initial={false}>
-        <CourtPanel key={canAnimate ? revision : ""} scored={scored}>
+        <CourtPanel key={canAnimate ? revision : ""} court={court}>
           {children}
         </CourtPanel>
       </AnimatePresence>

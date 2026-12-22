@@ -287,7 +287,10 @@ export default function LiveSession({
   const savingScoreMatchIdsRef = useRef(new Set<string>());
   const [finishReview, setFinishReview] = useState<UnfinishedMatchReview[]>([]);
   const [finishUncertain, setFinishUncertain] = useState(false);
-  const [lastScored, setLastScored] = useState<Record<string, string>>({});
+  const [courtChanges, setCourtChanges] = useState<Record<string, {
+    kind: "created" | "scored";
+    matchId: string;
+  }>>({});
   const [courtHandoffs, setCourtHandoffs] = useState<Record<string, CourtHandoff>>({});
   useEffect(() => {
     const handoffs = Object.values(courtHandoffs);
@@ -387,6 +390,15 @@ export default function LiveSession({
     await resource.cancelDeferredQueueRecovery();
     const result = await api<MatchGenerationResponse>(endpoint + "/generate-match", "POST", body);
     const matches = result.matches ?? (result.id && result.status ? [result as MatchPayload] : []);
+    if (matches.length) {
+      setCourtChanges(current => {
+        const next = { ...current };
+        for (const match of matches) {
+          if (match.courtId) next[match.courtId] = { kind: "created", matchId: match.id };
+        }
+        return next;
+      });
+    }
     if (result.queuedMatch !== undefined) setQueuedMatchOverlay(null);
     resource.update(current => {
       let next = current;
@@ -504,7 +516,7 @@ export default function LiveSession({
     const completed = response.status === MatchStatus.COMPLETED;
     const incoming = response.autoAssignedMatch;
     if (completed) {
-      setLastScored(current => ({ ...current, [court.id]: response.id }));
+      setCourtChanges(current => ({ ...current, [court.id]: { kind: "scored", matchId: response.id } }));
       if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(12);
       setQueuedMatchOverlay(null);
       const destination = s?.courts.find(candidate => candidate.id === incoming?.courtId);
@@ -1446,6 +1458,7 @@ export default function LiveSession({
               </CourtTransition>
               {s.courts.map(court => {
                 const match = court.currentMatch;
+                const change = courtChanges[court.id];
                 const groupLabel = matchGroupLabel(match);
                 const message = visibleHandoffs.find(handoff => handoff.fromCourtId === court.id)?.message;
                 const incomingMatchId = visibleHandoffs.find(handoff => handoff.toCourtId === court.id)?.matchId;
@@ -1454,7 +1467,7 @@ export default function LiveSession({
                     {incomingMatchId && (
                       <span className="court-handoff-highlight" key={incomingMatchId} aria-hidden="true" />
                     )}
-                    <CourtTransition scored revision={lastScored[court.id] ?? ""}>
+                    <CourtTransition court={change?.kind ?? "initial"} revision={change ? `${change.kind}:${change.matchId}` : ""}>
                       <div className="section-heading">
                         <div className="court-heading-title">
                           <h3>{court.label || "Court " + court.courtNumber}</h3>
@@ -2310,8 +2323,8 @@ export default function LiveSession({
               <button
                 className="primary"
                 disabled={action.busy || manualSelection.length !== 4 || manualPlayers.length < 4}
-                onClick={() => void action.run(runManualMatch, () => {
-                  finishControlAction();
+                onClick={() => void action.run(runManualMatch, finishControlAction, {
+                  backgroundRefresh: manualTarget.kind === "court",
                 })}
               >
                 {manualTarget.kind === "queue" ? "Save next match" : "Create match"}
