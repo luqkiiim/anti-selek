@@ -10,7 +10,8 @@ import { adminApi } from "@/lib/adminClient";
 import { useAdminAction } from "@/components/club-admin/useAdminAction";
 import "./account-settings.css";
 
-export function MemberPhotoEditor({ member, clubId, onSaved, refresh, onBusyChange }: {
+export function MemberPhotoEditor({ member, clubId, onSaved, refresh, onBusyChange, showLabel = true }: {
+  showLabel?: boolean;
   member: ClubPageMember; clubId: string; onSaved: (url: string | null) => void; refresh: () => Promise<unknown>; onBusyChange?: (busy: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -23,7 +24,7 @@ export function MemberPhotoEditor({ member, clubId, onSaved, refresh, onBusyChan
   useEffect(() => () => { if (source) URL.revokeObjectURL(source.url); }, [source]);
   if (member.isClaimed) return <div className="account-photo"><Avatar large name={member.name} url={member.avatarUrl} /></div>;
   return <div className="member-photo-editor">
-    {source ? <div className="account-crop">
+    {source ? <div className="account-crop" data-swipe-ignore>
       <div className="account-crop-area"><Cropper image={source.url} crop={crop} zoom={zoom} aspect={1} cropShape="round" showGrid={false} onCropChange={setCrop} onZoomChange={setZoom} onCropComplete={(_, pixels) => setArea(pixels)} /></div>
       <label className="field-label">Zoom<input type="range" min={1} max={3} step={0.01} value={zoom} disabled={action.busy} onChange={e => setZoom(Number(e.target.value))} /></label>
       <div className="account-actions"><button type="button" className="secondary" disabled={action.busy} onClick={() => setSource(null)}>Cancel</button><button type="button" className="primary" disabled={!area || action.busy || action.uncertain} onClick={() => void action.run(async signal => {
@@ -34,7 +35,7 @@ export function MemberPhotoEditor({ member, clubId, onSaved, refresh, onBusyChan
       }, result => { setSource(null); onSaved(result.avatarUrl); })}>{action.busy ? "Saving…" : "Save photo"}</button></div>
     </div> : <div className="account-photo">
       <button type="button" className="account-photo-button" aria-label="Change player photo" onClick={() => input.current?.click()}><Avatar large name={member.name} url={member.avatarUrl} /><span><Camera size={17} weight="bold" /></span></button>
-      <button type="button" className="text-button" onClick={() => input.current?.click()}>{member.avatarUrl ? "Change photo" : "Add photo"}</button>
+      {showLabel && <button type="button" className="text-button" onClick={() => input.current?.click()}>{member.avatarUrl ? "Change photo" : "Add photo"}</button>}
     </div>}
     <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" aria-label="Player photo file" onChange={e => {
       const file = e.target.files?.[0]; e.target.value = "";

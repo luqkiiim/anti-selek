@@ -46,7 +46,7 @@ function profile(matches = [match("Together")]): MemberProfileData {
   };
 }
 
-describe("profile relationship history", () => {
+describe("player profile", () => {
   let root: Root;
   let container: HTMLDivElement;
   let data: MemberProfileData;
@@ -77,6 +77,18 @@ describe("profile relationship history", () => {
   }
   const dialog = (title: string) => container.querySelector(`[role="dialog"][aria-label="${title}"]`);
   const button = (label: string, scope: ParentNode = container) => scope.querySelector(`button[aria-label="${label}"]`);
+
+  it("limits photo editing to admins and removes the control when the player claims their profile", async () => {
+    mocks.resource.mockReturnValue({ data: null, error: "" });
+    const unclaimed = { ...member, isClaimed: false };
+    const props = { clubId: "club-a", clubName: "Club A", member: unclaimed, isSelf: false, onOpenMember: mocks.onOpenMember };
+    await act(async () => root.render(<PlayerProfilePage {...props} />));
+    expect(button("Change player photo")).toBeNull();
+    await act(async () => root.render(<PlayerProfilePage {...props} canAdmin />));
+    expect(button("Change player photo")).toBeTruthy();
+    await act(async () => root.render(<PlayerProfilePage {...props} canAdmin member={member} />));
+    expect(button("Change player photo")).toBeNull();
+  });
 
   it("uses the selected club's returned ranking context instead of stale roster ranks", async () => {
     await render({ ...member, currentRank: 1, previousRank: 2 }, { currentRank: 3, previousRank: 1, rankDelta: -2, leaderboardSize: 8 });

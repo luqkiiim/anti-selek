@@ -1,5 +1,8 @@
 .player-profile { color: var(--ink, #291440); }
 .player-profile-identity { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 0 0 18px; }
+.player-profile-identity .member-photo-editor { width: min(100%, 380px); }
+.player-profile-identity .account-photo { margin: 0; }
+.player-profile-identity .account-photo-button { display: flex; cursor: pointer; }
 .player-profile-identity > .eyebrow { max-width: 100%; overflow-wrap: anywhere; }
 .player-profile .player-profile-identity .avatar.large { width: 88px; height: 88px; font-size: 34px; margin: 8px 0 4px; box-shadow: 0 0 0 6px #eee2fa; }
 .player-profile .player-profile-identity h1 { font-size: 28px; line-height: 1.15; margin: 5px 0 0; overflow-wrap: anywhere; }

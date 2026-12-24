@@ -17,6 +17,7 @@ import { formatProfileDate as dateLabel } from "./profileDate";
 import { ProfilePeople, ProfileRecords } from "./ProfileHighlights";
 import { ratingJourneyPoints } from "@/lib/ratingJourney";
 import { normalizeMixedSideOverrideForGender } from "@/lib/mixedSide";
+import { MemberPhotoEditor } from "./MemberPhotoEditor";
 import { MainNav } from "./MainNav";
 import "./player-profile.css";
 import { useClubResource } from "@/components/app/ClubDataProvider";
@@ -32,11 +33,11 @@ export type MemberProfileResponse = {
 };
 const signed = (n: number) => `${n > 0 ? "+" : ""}${n}`;
 
-export function PlayerProfilePage({ clubId, clubName, member, isSelf, canEdit = true, canInvite = false, globalView = false, achievements, milestone, onOpenMember, onAccountSaved, onOpenSession }: {
+export function PlayerProfilePage({ clubId, clubName, member, isSelf, canEdit = true, canAdmin = false, globalView = false, achievements, milestone, onOpenMember, onAccountSaved, onOpenSession }: {
   clubId: string; clubName: string; member: RankedMember; isSelf: boolean;
   onAccountSaved?: () => Promise<unknown>;
   onOpenSession?: (code: string) => void;
-  canInvite?: boolean; globalView?: boolean; canEdit?: boolean;
+  canAdmin?: boolean; globalView?: boolean; canEdit?: boolean;
   achievements?: ReactNode; milestone?: ReactNode; onOpenMember: (id: string) => void;
 }) {
   const resource = useClubResource<MemberProfileResponse>(clubProfileUrl(clubId, member.id, { globalView }));
@@ -52,8 +53,33 @@ export function PlayerProfilePage({ clubId, clubName, member, isSelf, canEdit = 
   const [accountOpen, setAccountOpen] = useState(false);
   const [recap, setRecap] = useState<PlayerProfileSessionSummary | null>(null);
   const [match, setMatch] = useState<PlayerProfileMatchHistoryEntry | null>(null);
+  const avatarUrl = user?.avatarUrl ?? member.avatarUrl;
+  const avatar = <Avatar large name={ownerName} url={avatarUrl} />;
+  const canManageMember = canAdmin && canEdit && !globalView && !isSelf;
+  async function refreshProfile() {
+    await Promise.all([resource.refresh(), onAccountSaved?.()]);
+  }
   return <article className="player-profile" aria-label={`${member.name}’s club profile`}>
-    <header className="player-profile-identity">{!isSelf && <span className="eyebrow">{clubName}</span>}{isSelf ? <button className="profile-account-button" aria-label="Account settings" disabled={!canEdit} onClick={() => setAccountOpen(true)}><Avatar large name={user?.name ?? member.name} url={user?.avatarUrl ?? member.avatarUrl} />{canEdit && <span className="profile-edit-badge" aria-hidden="true"><PencilSimple size={15} weight="bold" /></span>}</button> : <Avatar large name={user?.name ?? member.name} url={user?.avatarUrl ?? member.avatarUrl} />}<h1>{user?.name ?? member.name}</h1>{!isSelf && <span className="player-profile-membership">{member.status === "CORE" ? "Core member" : "Occasional member"}</span>}</header>
+    <header className="player-profile-identity">
+      {!isSelf && <span className="eyebrow">{clubName}</span>}
+      {isSelf ? (
+        <button className="profile-account-button" aria-label="Account settings" disabled={!canEdit} onClick={() => setAccountOpen(true)}>
+          {avatar}
+          {canEdit && <span className="profile-edit-badge" aria-hidden="true"><PencilSimple size={15} weight="bold" /></span>}
+        </button>
+      ) : canManageMember && member.isClaimed === false ? (
+        <MemberPhotoEditor
+          key={member.id}
+          member={{ ...member, name: ownerName, avatarUrl }}
+          clubId={clubId}
+          showLabel={false}
+          onSaved={url => resource.update(current => ({ ...current, user: { ...current.user, avatarUrl: url } }))}
+          refresh={refreshProfile}
+        />
+      ) : avatar}
+      <h1>{ownerName}</h1>
+      {!isSelf && <span className="player-profile-membership">{member.status === "CORE" ? "Core member" : "Occasional member"}</span>}
+    </header>
       <div className="player-standing profile-overview-stats">
         <div><span>Club rating</span><strong>{user?.elo ?? member.elo}</strong>{confidence && <small>{confidence.provisional ? "Provisional" : confidence.percent + "% confidence"}</small>}</div>
         <div>
@@ -65,7 +91,7 @@ export function PlayerProfilePage({ clubId, clubName, member, isSelf, canEdit = 
         </div>
         <p className="profile-activity-totals">{data ? new Set(data.matchHistory.map(m => m.sessionId)).size : "\u2014"} {data && new Set(data.matchHistory.map(m => m.sessionId)).size === 1 ? "session" : "sessions"} {"\u00b7"} {data?.matchHistory.length ?? "\u2014"} {data?.matchHistory.length === 1 ? "match" : "matches"}</p>
       </div>
-      {canInvite && !isSelf && <span className="profile-connection-status">Account {member.isClaimed ? "connected" : "not connected"}</span>}
+      {canManageMember && <span className="profile-connection-status">Account {member.isClaimed ? "connected" : "not connected"}</span>}
     {resource.error && <div className="profile-load-error"><ErrorText error={resource.error} /><button className="secondary" disabled={resource.loading || resource.retryAt > 0} onClick={() => void resource.refresh().catch(() => {})}>Try again</button></div>}
     {!data && !resource.error && <div className="profile-loading" role="status">Loading the story so far…</div>}
     {data && data.matchHistory.length === 0 && <div className="profile-empty"><CalendarBlank size={28} weight="duotone" /><h2>No completed sessions yet.</h2></div>}
@@ -79,8 +105,8 @@ export function PlayerProfilePage({ clubId, clubName, member, isSelf, canEdit = 
       <ProfileActivityHistory key={member.id} profile={data} ownerName={ownerName} onOpen={setRecap} onOpenMatch={setMatch} />
     </>}
     <details className="profile-rating-help"><DisclosureSummary>How ratings work</DisclosureSummary><p>Ratings and ranks belong to this club. Team strength and the share of points won affect each result. A win can’t lower your rating and a loss can’t raise it. Manual adjustments are marked separately.</p><p>Your first five rated matches are provisional. Confidence reflects how often and recently you play and the variety of partners and opponents. Players with less history can move more after the same match.</p></details>
-    {isSelf && accountOpen && <AccountSettings disabled={!canEdit} clubContext={{ clubId, clubName, playerId: member.id, gender: member.gender, mixedSideOverride: normalizeMixedSideOverrideForGender(member.gender, member.mixedSideOverride, member.partnerPreference) }} open onClose={() => setAccountOpen(false)} onSaved={async () => { await Promise.all([resource.refresh(), onAccountSaved?.()]); }} />}
-    <Sheet open={!!recap} title="Session recap" onClose={() => setRecap(null)}>{recap && <div className="profile-recap"><Avatar name={user?.name ?? member.name} url={user?.avatarUrl ?? member.avatarUrl} /><h3>{ownerName}</h3><h2>{recap.name}</h2><p className="muted">{dateLabel(recap.date)}</p><div className="player-standing"><div><span>Result</span><strong>{recap.wins}W · {recap.losses}L</strong></div><div><span>Rating change</span><strong>{(recap as RecordedSessionSummary).ratingMode === "UNRATED" ? "Unrated" : (recap as RecordedSessionSummary).ratingVerified === false ? "—" : signed(recap.ratingChange)}</strong></div></div><div className="profile-recap-matches"><ProfileMatchList matches={data?.matchHistory.filter(m => m.sessionId === recap.id) ?? []} ownerName={ownerName} onOpen={setMatch} showSession={false} /></div>{recap.id === data?.records.bestSession?.id && <details className="profile-rating-help"><DisclosureSummary>What makes this the best session?</DisclosureSummary><p>Most wins first, then win rate, point difference, games played, and most recent session to break ties.</p></details>}</div>}</Sheet>
+    {isSelf && accountOpen && <AccountSettings disabled={!canEdit} clubContext={{ clubId, clubName, playerId: member.id, gender: member.gender, mixedSideOverride: normalizeMixedSideOverrideForGender(member.gender, member.mixedSideOverride, member.partnerPreference) }} open onClose={() => setAccountOpen(false)} onSaved={refreshProfile} />}
+    <Sheet open={!!recap} title="Session recap" onClose={() => setRecap(null)}>{recap && <div className="profile-recap"><Avatar name={ownerName} url={avatarUrl} /><h3>{ownerName}</h3><h2>{recap.name}</h2><p className="muted">{dateLabel(recap.date)}</p><div className="player-standing"><div><span>Result</span><strong>{recap.wins}W · {recap.losses}L</strong></div><div><span>Rating change</span><strong>{(recap as RecordedSessionSummary).ratingMode === "UNRATED" ? "Unrated" : (recap as RecordedSessionSummary).ratingVerified === false ? "—" : signed(recap.ratingChange)}</strong></div></div><div className="profile-recap-matches"><ProfileMatchList matches={data?.matchHistory.filter(m => m.sessionId === recap.id) ?? []} ownerName={ownerName} onOpen={setMatch} showSession={false} /></div>{recap.id === data?.records.bestSession?.id && <details className="profile-rating-help"><DisclosureSummary>What makes this the best session?</DisclosureSummary><p>Most wins first, then win rate, point difference, games played, and most recent session to break ties.</p></details>}</div>}</Sheet>
     <ProfileMatchDetails match={match} ownerName={ownerName} onClose={() => setMatch(null)} />
   </article>;
 }

@@ -34,7 +34,7 @@ function ScopedProfile({ playerId, clubId, globalView = false, onBack, onOpenMem
   const content = member && data ? <><ErrorText error={snapshot.error} />{snapshot.error && <button className="secondary" disabled={snapshot.loading || snapshot.retryAt > 0} onClick={() => void snapshot.refresh().catch(() => {})}>Try again</button>}<PlayerProfilePage
     key={`${clubId}:${playerId}`} clubId={clubId} clubName={data.club.name} member={rankedMember!}
     isSelf={!globalView && !data.viewer.isQuickAccess && data.viewer.playerId === playerId} globalView={globalView}
-    canEdit={snapshot.validated} canInvite={snapshot.validated && !globalView && (data.club.role === "ADMIN" || !!data.viewer.isAdmin)}
+    canEdit={snapshot.validated} canAdmin={snapshot.validated && !globalView && (data.club.role === "ADMIN" || !!data.viewer.isAdmin)}
     onOpenSession={code => navigateApp(router, sessionHref(code, globalView ? clubId : undefined))}
     onOpenMember={id => onOpenMember(id, clubId)} onAccountSaved={snapshot.refresh}
   /></> : !clubId || data ? <PlayerHistoryProfile key={`${clubId}:${playerId}`} playerId={playerId} clubId={clubId} readOnly={globalView} />
