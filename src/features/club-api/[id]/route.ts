@@ -7,6 +7,7 @@ import { applyClubPulseNewsLikes, buildClubPulse } from "@/lib/clubPulse";
 import { getClubStatUserResolver, getOfflineIdentityInfoByUserId } from "@/lib/offlineIdentities";
 import { buildClubLeaderboardRankMovements } from "@/lib/profileClubRank";
 import { prisma } from "@/lib/prisma";
+import { isClubOperatorRole } from "@/lib/clubRoles";
 import { getClubRoster } from "@/lib/clubRoster";
 import { getClubAdminRoster } from "@/lib/clubAdminRoster";
 import { deriveClubPairingPreferences } from "@/lib/clubPairingPreferences";
@@ -43,6 +44,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const isOwner = !globalView && !quick && club.createdById === actorId && access?.status === "ACTIVE" && ["ADMIN", "OWNER"].includes(access.role);
     const canAdmin = !globalView && !quick && (!!session.user.isAdmin || isOwner || (access?.status === "ACTIVE" && ["ADMIN", "OWNER"].includes(access.role)));
     if (!globalView && (quick ? !viewerMembership : !canAdmin && access?.status !== "ACTIVE")) return invalidTargetResponse(request, "api:communities:id");
+    const viewerCanManageFees = !globalView && !quick && access?.status === "ACTIVE" && isClubOperatorRole(access.role);
     const adminView = new URL(request.url).searchParams.get("section") === "admin";
     if (adminView && !canAdmin) return NextResponse.json({ error: "Not authorized" }, { status: 403 });
     const snapshotBase = (membersCount: number) => {
@@ -50,7 +52,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       const viewerPairingPreferences = !globalView && viewerMembership
         ? deriveClubPairingPreferences(viewerMembership)
         : { partnerPreference: "OPEN", mixedSideOverride: null };
-      const clubPayload = withLegacyClubAliases({ id: club.id, name: getTutorialClubDisplayName(club), rules: club.rules, avatarUrl: serializeAvatarEntity(club).avatarUrl, clubId: club.id, clubName: getTutorialClubDisplayName(club), isTutorial: club.isTutorial, tutorialOwnerId: club.tutorialOwnerId, viewerIsOwner: isOwner, role: globalView ? null : canAdmin ? "ADMIN" : access?.role ?? "MEMBER", readOnly: globalView, isPasswordProtected: club.isPasswordProtected, membersCount, sessionsCount: club._count.sessions });
+      const clubPayload = withLegacyClubAliases({ id: club.id, name: getTutorialClubDisplayName(club), rules: club.rules, avatarUrl: serializeAvatarEntity(club).avatarUrl, clubId: club.id, clubName: getTutorialClubDisplayName(club), isTutorial: club.isTutorial, tutorialOwnerId: club.tutorialOwnerId, viewerIsOwner: isOwner, viewerCanManageFees, role: globalView ? null : canAdmin ? "ADMIN" : access?.role ?? "MEMBER", readOnly: globalView, isPasswordProtected: club.isPasswordProtected, membersCount, sessionsCount: club._count.sessions });
       return {
         viewer: { id: actorId, userId: quick ? null : actorId, playerId: player?.id ?? null, name: player?.name ?? account?.name ?? "Guest", email: account?.email ?? null, avatarUrl: serializeAvatarEntity(player ?? account ?? { avatarKey: null }).avatarUrl, isAdmin: !globalView && !quick && !!session.user.isAdmin, isQuickAccess: quick, elo: viewerMembership?.elo ?? player?.elo ?? 1000, gender: player?.gender ?? "UNSPECIFIED", ...viewerPairingPreferences },
         club: clubPayload, community: clubPayload,

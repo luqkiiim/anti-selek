@@ -34,6 +34,7 @@ export interface ClubPageClub {
   role: "ADMIN" | "STAFF" | "MEMBER" | null;
   readOnly?: boolean;
   viewerIsOwner?: boolean;
+  viewerCanManageFees?: boolean;
   isPasswordProtected: boolean;
   isTutorial: boolean;
   tutorialOwnerId?: string | null;

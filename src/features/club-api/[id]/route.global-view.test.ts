@@ -99,6 +99,13 @@ describe("explicit global club viewing", () => {
     expect((await (await read()).json())).toMatchObject({ club: { readOnly: true, role: null, viewerIsOwner: false }, viewer: { playerId: null, isAdmin: false } });
     expect(mocks.write).not.toHaveBeenCalled();
   });
+  it("only offers fee controls to global admins when they also operate the club", async () => {
+    mocks.auth.mockResolvedValue({ user: { ...viewer.user, isAdmin: true } });
+    expect((await (await read("")).json()).club).toMatchObject({ role: "ADMIN", viewerCanManageFees: false });
+    mocks.access.mockResolvedValue({ role: "STAFF", status: "ACTIVE" });
+    expect((await (await read("")).json()).club.viewerCanManageFees).toBe(true);
+    expect((await (await read()).json()).club.viewerCanManageFees).toBe(false);
+  });
   it("preserves normal owner permissions and identity outside global mode", async () => {
     mocks.club.mockResolvedValue({ ...club, createdById: "viewer" });
     mocks.access.mockResolvedValue({ role: "OWNER", status: "ACTIVE" });

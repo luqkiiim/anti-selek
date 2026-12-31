@@ -177,7 +177,7 @@ export default function Club({
         new Date(right.endedAt || right.createdAt).getTime() -
         new Date(left.endedAt || left.createdAt).getTime(),
     );
-  const hostAccess = canManage && (data?.club.role === "ADMIN" || data?.club.role === "STAFF");
+  const hostAccess = canManage && data?.club.viewerCanManageFees === true;
   const feeSummaries = useResource<Record<string, FeeSummary>>(
     page === "sessions" && hostAccess && completedSessions.length ? `/api/clubs/${encodeURIComponent(club.id)}/fees` : null,
   );
