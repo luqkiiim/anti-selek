@@ -7,6 +7,7 @@ export type FeeCosts = {
   perTube: boolean;
   tubeSize: number;
   used: number;
+  // Existing bills and host preferences store the fixed pricing method as "custom".
   rounding: 0 | 50 | 100 | "custom";
   custom: number;
   extras: { label: string; amount: number }[];
@@ -55,13 +56,16 @@ export function rm(sen: number) {
 
 export function calculateFees(bill: Bill) {
   const { costs, players, hostId } = bill;
-  const shuttles = Math.round((costs.price * costs.used) / (costs.perTube ? costs.tubeSize : 1));
-  const total = costs.extras.reduce((sum, item) => sum + item.amount, costs.court + shuttles);
-  const count = players.filter((p) => !p.excluded).length;
   const step = costs.rounding;
+  const fixed = step === "custom";
+  const count = players.filter((p) => !p.excluded).length;
+  const shuttles = fixed ? 0 : Math.round((costs.price * costs.used) / (costs.perTube ? costs.tubeSize : 1));
+  const total = fixed
+    ? costs.custom * count
+    : costs.extras.reduce((sum, item) => sum + item.amount, costs.court + shuttles);
   const share = !count
     ? 0
-    : step === "custom"
+    : fixed
       ? costs.custom
       : step
         ? Math.ceil(total / (count * step)) * step
@@ -86,13 +90,15 @@ export function calculateFees(bill: Bill) {
   const unpaid = payable.filter((p) => p.due > 0).length;
   const contribution = rows.some((p) => p.host) ? share : 0;
   return {
+    fixed,
+    estimated: !fixed && !bill.finalised,
     rows,
     count,
     shuttles,
     total,
     share,
     contribution,
-    difference: expected + contribution - total,
+    difference: fixed ? 0 : expected + contribution - total,
     expected,
     received,
     due,

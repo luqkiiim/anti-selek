@@ -27,7 +27,9 @@ Club home starts with the live session, otherwise the first waiting session, oth
 
 Active host-club organisers can enable **Session fees** in setup, open it below **Manage players** while waiting, or use **Players → Session fees** below **Add players** during play. The results screen has the same button below the podium. In **Sessions → Past sessions**, the payment row opens the completed session with `#fees`. The session card itself still opens results.
 
-Fees can start after play ends. Finalising locks the split independently of finishing the session. Reopening uses the current roster and keeps recorded payments. A player who leaves with a payment remains in the calculator. Use **Split between** to exclude no-shows or identify the host who paid upfront. Tap a player's name to correct the total received, check payment history or waive a balance.
+Choose **Calculate expenses** to split costs or **Fixed fee** to set a price per person. The organiser’s last saved method is preselected next time. **Edit fees** changes the method without clearing payments.
+
+Fees can start after play ends. Finalising locks the split independently of finishing the session. Reopening uses the current roster and keeps recorded payments. A player who leaves with a payment remains in the calculator. Use **Split between** or **Included players** to exclude no-shows or identify the host who paid upfront. Tap a player's name to correct the total received, check payment history or waive a balance.
 
 The public fee note stays separate. **Share session** optionally substitutes the calculated amount in the invitation. **Share payment details** uses the signed-in organiser's own instructions and QR. Only **Copy unpaid list** includes outstanding names with balances.
 

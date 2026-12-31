@@ -243,6 +243,20 @@
   width: 21px;
   height: 21px;
 }
+.fields[hidden] {
+  display: none;
+}
+.fields .tabs {
+  margin: 0;
+}
+.fields .tabs button {
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.fields .tabs button:first-child {
+  flex: 1.6;
+}
 .fields .tubeNote {
   margin-top: -8px;
   font-size: 13px;

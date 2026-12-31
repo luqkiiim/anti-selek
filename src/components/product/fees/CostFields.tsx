@@ -5,19 +5,27 @@ import { type FeeCosts, initialCosts, SHUTTLES_PER_TUBE } from "@/lib/sessionFee
 import { useResource } from "../api";
 import styles from "./fees.module.css";
 
-export function readCosts(form: HTMLFormElement): FeeCosts {
+export function readCosts(form: HTMLFormElement, previous = initialCosts): FeeCosts {
   const data = new FormData(form);
   const sen = (v: FormDataEntryValue | null) => Math.round(Number(v) * 100);
+  if (data.has("customFee")) {
+    // Keep previously saved expenses available if the host switches back.
+    return {
+      ...previous,
+      tubeSize: SHUTTLES_PER_TUBE,
+      rounding: "custom",
+      custom: sen(data.get("customFee")),
+    };
+  }
   const amounts = data.getAll("expenseAmount");
-  const rounding = data.get("rounding");
   return {
     court: sen(data.get("courtFee")),
     price: sen(data.get("shuttleFee")),
     perTube: data.get("unit") === "tube",
     tubeSize: SHUTTLES_PER_TUBE,
     used: Number(data.get("shuttles")),
-    rounding: rounding === "custom" ? "custom" : (Number(rounding) as 0 | 50 | 100),
-    custom: sen(data.get("customFee")),
+    rounding: Number(data.get("rounding")) as 0 | 50 | 100,
+    custom: previous.custom,
     extras: data
       .getAll("expenseName")
       .map((label, i) => ({ label: String(label).trim(), amount: sen(amounts[i]) })),
@@ -44,7 +52,7 @@ export function SetupFees() {
       <div className="setup-options-content">
         <label className="setup-toggle">
           <span>
-            <strong>Calculate fees</strong>
+            <strong>Enable fees</strong>
           </span>
           <input
             name="enableFees"
@@ -61,20 +69,45 @@ export function SetupFees() {
   );
 }
 
+const money = {
+  type: "number",
+  inputMode: "decimal",
+  min: 0,
+  max: 100000,
+  step: 0.01,
+  placeholder: "0.00",
+} as const;
+
 export function CostFields({ costs, setup = false }: { costs: FeeCosts; setup?: boolean }) {
-  const [tube, setTube] = useState(costs.perTube);
-  const [custom, setCustom] = useState(costs.rounding === "custom");
-  const [extras, setExtras] = useState(() => costs.extras.map((item, id) => ({ ...item, id })));
-  const money = {
-    type: "number",
-    inputMode: "decimal",
-    min: 0,
-    max: 100000,
-    step: 0.01,
-    placeholder: "0.00",
-  } as const;
+  const [fixed, setFixed] = useState(costs.rounding === "custom");
   return (
     <div className={styles.fields}>
+      <div role="group" aria-label="Pricing method" className={styles.tabs}>
+        <button type="button" aria-pressed={!fixed} onClick={() => setFixed(false)}>
+          Calculate expenses
+        </button>
+        <button type="button" aria-pressed={fixed} onClick={() => setFixed(true)}>
+          Fixed fee
+        </button>
+      </div>
+      <fieldset className={styles.fields} hidden={!fixed} disabled={!fixed}>
+        <label>
+          Fee per person (RM)
+          <input {...money} name="customFee" required min={0.01} defaultValue={costs.custom / 100 || ""} />
+        </label>
+      </fieldset>
+      <fieldset className={styles.fields} hidden={fixed} disabled={fixed}>
+        <ExpenseFields costs={costs} setup={setup} />
+      </fieldset>
+    </div>
+  );
+}
+
+function ExpenseFields({ costs, setup }: { costs: FeeCosts; setup: boolean }) {
+  const [tube, setTube] = useState(costs.perTube);
+  const [extras, setExtras] = useState(() => costs.extras.map((item, id) => ({ ...item, id })));
+  return (
+    <>
       <label>
         Court rental (RM)
         <input name="courtFee" {...money} defaultValue={costs.court / 100 || ""} />
@@ -115,21 +148,13 @@ export function CostFields({ costs, setup = false }: { costs: FeeCosts; setup?: 
         Rounding
         <select
           name="rounding"
-          defaultValue={String(costs.rounding)}
-          onChange={(e) => setCustom(e.target.value === "custom")}
+          defaultValue={costs.rounding === "custom" ? initialCosts.rounding : costs.rounding}
         >
           <option value="0">Nearest sen</option>
           <option value="50">Round up to RM 0.50</option>
           <option value="100">Round up to RM 1.00</option>
-          <option value="custom">Custom fee</option>
         </select>
       </label>
-      {custom && (
-        <label>
-          Per person (RM)
-          <input {...money} name="customFee" required min={0.01} defaultValue={costs.custom / 100 || ""} />
-        </label>
-      )}
       {extras.map((item) => (
         <div className={styles.extra} key={item.id}>
           <label>
@@ -138,7 +163,13 @@ export function CostFields({ costs, setup = false }: { costs: FeeCosts; setup?: 
           </label>
           <label>
             Cost (RM)
-            <input {...money} min={0.01} required name="expenseAmount" defaultValue={item.amount / 100 || ""} />
+            <input
+              {...money}
+              min={0.01}
+              required
+              name="expenseAmount"
+              defaultValue={item.amount / 100 || ""}
+            />
           </label>
           <button
             type="button"
@@ -159,6 +190,6 @@ export function CostFields({ costs, setup = false }: { costs: FeeCosts; setup?: 
           <Plus size={16} /> Add expense
         </button>
       )}
-    </div>
+    </>
   );
 }

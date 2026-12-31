@@ -27,8 +27,8 @@ export function SessionShareSheet({ session, sessionUrl, initialEditing = false,
   const saving = useRef(false);
   const [useFee, setUseFee] = useState(false);
   const fees = useResource<FeeSnapshot>(session.viewerCanManageFees ? `/api/sessions/${encodeURIComponent(session.code)}/fees` : null);
-  const share = fees.data?.revision ? calculateFees(fees.data.bill).share : 0;
-  const fee = share ? rm(share) + " per person" + (fees.data?.bill.finalised ? "" : " (estimated)") : "";
+  const totals = fees.data?.revision ? calculateFees(fees.data.bill) : null;
+  const fee = totals?.share ? rm(totals.share) + " per person" + (totals.estimated ? " (estimated)" : "") : "";
   const message = buildSessionShareMessage(useFee && fee
     ? { ...session, details: { ...(session.details ?? emptySessionDetails()), fee } }
     : session, sessionUrl);

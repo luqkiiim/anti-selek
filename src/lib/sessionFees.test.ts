@@ -12,6 +12,22 @@ const start = () =>
   });
 
 describe("session fee collection", () => {
+  it("keeps payments and ignores unpriced shuttles on a fixed bill when the roster changes", () => {
+    const early = changeBill(start(), { type: "payment", id: "Ali", total: 1500 });
+    const fixed = changeBill(early, {
+      type: "costs",
+      costs: { ...early.costs, price: 0, rounding: "custom", custom: 1850 },
+    });
+    const split = changeBill(snapshot(fixed, roster.slice(0, 3)), {
+      type: "split", hostId: "Kim", excluded: ["Raj"],
+    });
+    expect(() => changeBill(split, { type: "count", used: 4 })).toThrow(/shuttles/);
+    const final = changeBill(split, { type: "finalise" });
+    expect(calculateFees(final)).toMatchObject({
+      share: 1850, total: 3700, expected: 1850, received: 1500, due: 350, difference: 0,
+    });
+    expect(changeBill(final, { type: "reopen" }).costs).toEqual(fixed.costs);
+  });
   it("uses the full tube price, keeps the host contribution separate, and never nets one person's overpayment against another debt", () => {
     const split = changeBill(start(), { type: "split", hostId: "Kim", excluded: ["Raj"] });
     const paid = changeBill(split, { type: "payment", id: "Ali", total: 3000 });

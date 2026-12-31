@@ -15,7 +15,8 @@ test("host collects early and after completion, with private, revision-checked f
   await expect(page.getByRole("region", { name: "Session setup" })).toBeVisible();
   await page.getByLabel("Session name", { exact: true }).fill("Thursday doubles");
   await page.locator(".session-setup summary").filter({ hasText: "Session fees" }).click();
-  await page.getByLabel("Calculate fees").check();
+  await page.getByLabel("Enable fees").check();
+  await page.getByRole("button", { name: "Calculate expenses" }).click();
   await page.getByLabel("Court rental (RM)").fill("60");
   await page.getByLabel("Shuttle price").selectOption("tube");
   await page.getByLabel("Tube cost (RM)").fill("108");
@@ -92,11 +93,11 @@ test("host collects early and after completion, with private, revision-checked f
   await dialog.locator("summary").click();
   await dialog.getByRole("button", { name: "Edit finalised fees" }).click();
   await dialog.getByRole("button", { name: "Reopen fees", exact: true }).click();
-  await dialog.getByRole("button", { name: "Edit expenses" }).click();
+  await dialog.getByRole("button", { name: "Edit fees" }).click();
   await dialog.getByRole("button", { name: "Add expense" }).click();
   await dialog.getByLabel("Expense", { exact: true }).fill("Water");
   await dialog.getByLabel("Cost (RM)", { exact: true }).fill("3");
-  await dialog.getByRole("button", { name: "Save expenses" }).click();
+  await dialog.getByRole("button", { name: "Save fees" }).click();
   await dialog.getByRole("button", { name: /Split between/ }).click();
   await dialog.getByLabel("Host who paid upfront").selectOption({ label: "Host Player 1" });
   await dialog.getByLabel("Host Player 3", { exact: true }).uncheck();

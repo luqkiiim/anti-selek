@@ -26,17 +26,22 @@ async function prepareQR(file: File) {
 }
 
 function message(name: string, bill: Bill, instructions: string) {
-  const { shuttles, total, count, share } = calculateFees(bill);
+  const { fixed, estimated, shuttles, total, count, share } = calculateFees(bill);
+  const breakdown = fixed
+    ? []
+    : [
+        "Court rental: " + rm(bill.costs.court),
+        "Shuttles × " + bill.costs.used + ": " + rm(shuttles),
+        ...bill.costs.extras.map((item) => item.label + ": " + rm(item.amount)),
+        "Total expenses: " + rm(total),
+        "Players: " + count,
+        "",
+      ];
   return [
     name,
     "",
-    "Court rental: " + rm(bill.costs.court),
-    "Shuttles × " + bill.costs.used + ": " + rm(shuttles),
-    ...bill.costs.extras.map((item) => item.label + ": " + rm(item.amount)),
-    "Total expenses: " + rm(total),
-    "Players: " + count,
-    "",
-    (bill.finalised ? "" : "Estimated ") + rm(share) + " per person",
+    ...breakdown,
+    (estimated ? "Estimated " : "") + rm(share) + " per person",
     "",
     instructions,
     "Thank you everyone!",

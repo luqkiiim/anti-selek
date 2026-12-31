@@ -86,6 +86,7 @@ export function changeBill(bill: Bill, change: FeeChange): Bill {
   const totals = calculateFees(bill);
   switch (change.type) {
     case "count":
+      if (totals.fixed) throw new SessionRouteError("Switch to calculated expenses to count shuttles.", 400);
       return { ...bill, costs: { ...bill.costs, used: change.used } };
     case "costs":
       return { ...bill, costs: change.costs };
@@ -99,7 +100,8 @@ export function changeBill(bill: Bill, change: FeeChange): Bill {
     }
     case "finalise":
       if (!totals.count || !totals.share) throw new SessionRouteError("Add a fee and at least one player.", 400);
-      if (bill.costs.used && !bill.costs.price) throw new SessionRouteError("Enter the shuttle price first.", 400);
+      if (!totals.fixed && bill.costs.used && !bill.costs.price)
+        throw new SessionRouteError("Enter the shuttle price first.", 400);
       return { ...bill, finalised: true };
     case "reopen":
       return { ...bill, finalised: false };

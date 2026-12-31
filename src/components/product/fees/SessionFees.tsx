@@ -35,7 +35,8 @@ export function SessionFees({ session }: { session: SessionData }) {
   const totals = snapshot && calculateFees(snapshot.bill);
   function close() {
     setOpen(false);
-    if (location.hash === "#fees") history.replaceState(history.state, "", location.pathname + location.search);
+    if (location.hash === "#fees")
+      history.replaceState(history.state, "", location.pathname + location.search);
   }
   return (
     <>
@@ -51,7 +52,7 @@ export function SessionFees({ session }: { session: SessionData }) {
         <Receipt size={22} />
         <span>
           <strong>
-            {session.status === "COMPLETED" && !snapshot?.revision ? "Calculate session fees" : "Session fees"}
+            {session.status === "COMPLETED" && !snapshot?.revision ? "Set session fees" : "Session fees"}
           </strong>
           {snapshot?.revision && totals ? (
             <small>
@@ -94,7 +95,9 @@ function FeeDialog({
   const totals = bill && calculateFees(bill);
   const paymentRows = totals?.rows ?? [];
   if (bill?.finalised) {
-    paymentRows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+    paymentRows.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }),
+    );
   }
   const row = paymentRows.find((p) => p.id === player);
   useEffect(() => {
@@ -128,13 +131,14 @@ function FeeDialog({
       resource.update(() => updated);
       setCopied(false);
       if (change.type === "finalise" || change.type === "reopen") setFilter("All");
-      if (page !== "main" || change.type === "finalise") go("main");
+      if (page !== "main" || change.type === "finalise" || change.type === "costs") go("main");
     });
   };
+  const editingFees = page === "edit" || (page === "main" && data?.revision === 0);
   const title = {
     main: "Session fees",
-    edit: "Expenses",
-    split: "Split fees",
+    edit: "Edit fees",
+    split: totals?.fixed ? "Included players" : "Split fees",
     payment: row?.name || "Payment",
     reopen: "Reopen fees?",
     share: "Payment details",
@@ -175,11 +179,17 @@ function FeeDialog({
         !resource.error && <p role="status">Loading fees…</p>
       ) : (
         <fieldset className={styles.body} disabled={action.busy || !!resource.error}>
-          {page === "main" && (
+          {page === "main" && !editingFees && (
             <>
               <div className={styles.hero}>
                 <small>
-                  {bill.finalised ? (totals.due ? "Outstanding" : "All paid") : "Estimated per person"}
+                  {bill.finalised
+                    ? totals.due
+                      ? "Outstanding"
+                      : "All paid"
+                    : totals.fixed
+                      ? "Fee per person"
+                      : "Estimated per person"}
                 </small>
                 <strong>
                   {bill.finalised && !totals.due ? (
@@ -216,67 +226,78 @@ function FeeDialog({
                 </details>
               ) : (
                 <>
-                  <div className={styles.counter}>
-                    <div>
-                      <strong>Shuttlecocks</strong>
-                      <small>
-                        {bill.costs.price
-                          ? rm(bill.costs.price) + (bill.costs.perTube ? " / " + bill.costs.tubeSize : " each")
-                          : "Price not set"}
-                      </small>
-                    </div>
-                    <button
-                      aria-label="One fewer shuttle"
-                      disabled={!bill.costs.used}
-                      onClick={() => save({ type: "count", used: bill.costs.used - 1 })}
-                    >
-                      <Minus size={18} />
-                    </button>
-                    {manual ? (
-                      <input
-                        className={styles.quantity}
-                        aria-label="Shuttle count"
-                        onFocus={(e) => e.currentTarget.select()}
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={999}
-                        required
-                        autoFocus
-                        defaultValue={bill.costs.used}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") e.currentTarget.blur();
-                        }}
-                        onBlur={(e) => {
-                          setManual(false);
-                          if (!e.target.validity.valid) action.setError("Enter a whole number from 0 to 999.");
-                          else if (e.target.valueAsNumber !== bill.costs.used)
-                            save({ type: "count", used: e.target.valueAsNumber });
-                        }}
-                      />
-                    ) : (
-                      <button className={styles.quantity} aria-label="Edit shuttle count" onClick={() => setManual(true)}>
-                        {bill.costs.used}
+                  {!totals.fixed && (
+                    <div className={styles.counter}>
+                      <div>
+                        <strong>Shuttlecocks</strong>
+                        <small>
+                          {bill.costs.price
+                            ? rm(bill.costs.price) +
+                              (bill.costs.perTube ? " / " + bill.costs.tubeSize : " each")
+                            : "Price not set"}
+                        </small>
+                      </div>
+                      <button
+                        aria-label="One fewer shuttle"
+                        disabled={!bill.costs.used}
+                        onClick={() => save({ type: "count", used: bill.costs.used - 1 })}
+                      >
+                        <Minus size={18} />
                       </button>
-                    )}
-                    <button
-                      aria-label="One more shuttle"
-                      disabled={bill.costs.used >= 999}
-                      onClick={() => save({ type: "count", used: bill.costs.used + 1 })}
-                    >
-                      <Plus size={18} />
-                    </button>
-                  </div>
+                      {manual ? (
+                        <input
+                          className={styles.quantity}
+                          aria-label="Shuttle count"
+                          onFocus={(e) => e.currentTarget.select()}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={999}
+                          required
+                          autoFocus
+                          defaultValue={bill.costs.used}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.currentTarget.blur();
+                          }}
+                          onBlur={(e) => {
+                            setManual(false);
+                            if (!e.target.validity.valid)
+                              action.setError("Enter a whole number from 0 to 999.");
+                            else if (e.target.valueAsNumber !== bill.costs.used)
+                              save({ type: "count", used: e.target.valueAsNumber });
+                          }}
+                        />
+                      ) : (
+                        <button
+                          className={styles.quantity}
+                          aria-label="Edit shuttle count"
+                          onClick={() => setManual(true)}
+                        >
+                          {bill.costs.used}
+                        </button>
+                      )}
+                      <button
+                        aria-label="One more shuttle"
+                        disabled={bill.costs.used >= 999}
+                        onClick={() => save({ type: "count", used: bill.costs.used + 1 })}
+                      >
+                        <Plus size={18} />
+                      </button>
+                    </div>
+                  )}
                   <div className={styles.card}>
                     <div className={styles.line}>
-                      <h3>Expenses</h3>
+                      <h3>{totals.fixed ? "Fixed fee" : "Expenses"}</h3>
                       <button className="text-button" onClick={() => go("edit")}>
-                        <PencilSimple size={16} /> {data.revision ? "Edit expenses" : "Add expenses"}
+                        <PencilSimple size={16} /> Edit fees
                       </button>
                     </div>
                     <Expenses bill={bill} totals={totals} />
                     <button className={styles.link} onClick={() => go("split")}>
-                      Split between {totals.count} players <CaretRight size={17} />
+                      {totals.fixed
+                        ? `Included players (${totals.count})`
+                        : `Split between ${totals.count} players`}
+                      <CaretRight size={17} />
                     </button>
                   </div>
                   <button
@@ -312,7 +333,9 @@ function FeeDialog({
                   .filter(
                     (p) =>
                       filter === "All" ||
-                      (!p.host && !p.excluded && (filter === "Paid" ? !p.due && totals.share > 0 : p.due > 0)),
+                      (!p.host &&
+                        !p.excluded &&
+                        (filter === "Paid" ? !p.due && totals.share > 0 : p.due > 0)),
                   )
                   .map((p) => (
                     <PaymentRow
@@ -357,15 +380,15 @@ function FeeDialog({
               )}
             </>
           )}
-          {page === "edit" && (
+          {editingFees && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                save({ type: "costs", costs: readCosts(e.currentTarget) });
+                save({ type: "costs", costs: readCosts(e.currentTarget, bill.costs) });
               }}
             >
               <CostFields costs={bill.costs} />
-              <button className="primary full">Save expenses</button>
+              <button className="primary full">Save fees</button>
             </form>
           )}
           {page === "split" && <Split bill={bill} roster={data.roster} save={save} />}
@@ -390,6 +413,7 @@ function FeeDialog({
 
 function Expenses({ bill, totals }: { bill: Bill; totals: Totals }) {
   const { costs } = bill;
+  if (costs.rounding === "custom") return null;
   return (
     <>
       <div className={styles.line}>
@@ -414,10 +438,8 @@ function Expenses({ bill, totals }: { bill: Bill; totals: Totals }) {
         </div>
       )}
       <div className={styles.line}>
-        {costs.rounding === "custom" ? "Custom fee" : costs.rounding ? "Round up to" : "Nearest sen"}
-        <strong>
-          {costs.rounding === "custom" ? rm(costs.custom) : costs.rounding ? rm(costs.rounding) : ""}
-        </strong>
+        {costs.rounding ? "Round up to" : "Nearest sen"}
+        <strong>{costs.rounding ? rm(costs.rounding) : ""}</strong>
       </div>
       {totals.count > 0 && !!totals.difference && (
         <div className={styles.line}>
@@ -455,7 +477,7 @@ function Split({ bill, roster, save }: { bill: Bill; roster: string[]; save: Sav
         </label>
       </div>
       <div className={styles.card}>
-        <h3>Include in split</h3>
+        <h3>{preview.fixed ? "Include in fees" : "Include in split"}</h3>
         {bill.players.map((p) => (
           <label className={styles.link} key={p.id}>
             {p.name}
@@ -475,7 +497,7 @@ function Split({ bill, roster, save }: { bill: Bill; roster: string[]; save: Sav
         {rm(preview.share)} each · {rm(preview.expected)} to collect
       </strong>
       <button className="primary full" onClick={() => save({ type: "split", excluded, hostId })}>
-        Save split
+        {preview.fixed ? "Save players" : "Save split"}
       </button>
     </>
   );
