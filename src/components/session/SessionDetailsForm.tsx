@@ -69,7 +69,7 @@ export function SessionDetailsForm({ value, onChange, courtNumbers = [], collaps
     <label className={styles.field}>Starts<input type="datetime-local" value={value.startsAt ?? ""} onChange={e => field("startsAt", e.target.value)} /></label>
     <label className={styles.field}>Duration (hours)<input type="number" inputMode="decimal" min="0" step="any" value={value.durationHours} onChange={e => field("durationHours", e.target.value)} /></label>
     {showTimeZone && <label className={styles.field}>Time zone<select value={value.timeZone} onChange={e => field("timeZone", e.target.value)}>{timeZones.map(zone => <option value={zone} key={zone}>{zone.replaceAll("_", " ")}</option>)}</select></label>}
-    <label className={styles.field}>Fee<input value={value.fee ?? ""} maxLength={160} onChange={e => field("fee", e.target.value)} placeholder="e.g. RM20 per person" /></label>
+    <label className={styles.field}>Public fee note<input value={value.fee ?? ""} maxLength={160} onChange={e => field("fee", e.target.value)} placeholder="e.g. RM20 per person" /></label>
     <label className={styles.field}>Notes<textarea rows={3} value={value.notes ?? ""} maxLength={2000} onChange={e => field("notes", e.target.value)} /></label>
   </div>;
   return collapsible ? <details className={`setup-options ${styles.details}`}>

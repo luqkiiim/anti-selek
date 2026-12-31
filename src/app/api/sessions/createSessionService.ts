@@ -1,3 +1,4 @@
+import { rememberCosts, requireHost } from "@/lib/sessionFeesServer";
 import { admissionTransaction } from "@/lib/clubAdmissions";
 import { resolveSessionProfilePair, withSessionProfileRatings } from "@/lib/sessionProfileIdentity";
 import { randomUUID } from "crypto";
@@ -474,6 +475,17 @@ export async function createSessionForUser({
           availableSince: new Date(),
         })),
       });
+    }
+
+    if (input.fees) {
+      await requireHost(tx, requesterId, input.clubId);
+      await tx.sessionFees.create({
+        data: {
+          sessionId: createdSession.id,
+          billJson: JSON.stringify({ costs: input.fees, players: [], hostId: null, finalised: false }),
+        },
+      });
+      await rememberCosts(tx, requesterId, input.fees);
     }
 
     return tx.session.findUnique({

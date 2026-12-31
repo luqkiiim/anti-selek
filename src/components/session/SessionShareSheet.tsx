@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import { Copy, Check, ShareNetwork } from "@phosphor-icons/react";
 import { Sheet } from "@/components/product/Primitives";
-import { api } from "@/components/product/api";
+import { calculateFees, rm, type FeeSnapshot } from "@/lib/sessionFees";
+import { emptySessionDetails, type SessionDetails } from "@/lib/sessionDetails";
+import { api, useResource } from "@/components/product/api";
 import { buildSessionShareMessage } from "@/lib/sessionShareMessage";
-import type { SessionDetails } from "@/lib/sessionDetails";
 import type { SessionData } from "./sessionTypes";
 import { SessionDetailsForm, sessionDetailsDraft, sessionDetailsFromDraft } from "./SessionDetailsForm";
 import styles from "./SessionSharing.module.css";
@@ -24,7 +25,13 @@ export function SessionShareSheet({ session, sessionUrl, initialEditing = false,
   const [error, setError] = useState("");
   const messageRef = useRef<HTMLDivElement>(null);
   const saving = useRef(false);
-  const message = buildSessionShareMessage(session, sessionUrl);
+  const [useFee, setUseFee] = useState(false);
+  const fees = useResource<FeeSnapshot>(session.viewerCanManageFees ? `/api/sessions/${encodeURIComponent(session.code)}/fees` : null);
+  const share = fees.data?.revision ? calculateFees(fees.data.bill).share : 0;
+  const fee = share ? rm(share) + " per person" + (fees.data?.bill.finalised ? "" : " (estimated)") : "";
+  const message = buildSessionShareMessage(useFee && fee
+    ? { ...session, details: { ...(session.details ?? emptySessionDetails()), fee } }
+    : session, sessionUrl);
   const copied = copiedMessage === message;
   const canEdit = session.viewerCanEditDetails === true && session.status !== "COMPLETED";
   async function saveDetails() {
@@ -67,6 +74,8 @@ export function SessionShareSheet({ session, sessionUrl, initialEditing = false,
       <div className={styles.previewHeading}><span><ShareNetwork size={18} aria-hidden="true" />Message</span>
         {canEdit && <button type="button" className="text-button" onClick={() => { setDraft(sessionDetailsDraft(session.details)); setEditing(true); setError(""); }}>Edit details</button>}
       </div>
+      {fee && <label className={styles.includeFee}><input type="checkbox" checked={useFee} onChange={event => setUseFee(event.target.checked)} />
+        Use {fee}</label>}
       <div ref={messageRef} className={styles.message} role="region" aria-label="Session message" tabIndex={-1}>{message}</div>
       <span className={styles.srOnly} role="status">{copied ? "Message copied to clipboard" : ""}</span>
     </div>}

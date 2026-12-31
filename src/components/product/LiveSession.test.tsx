@@ -133,7 +133,7 @@ function setup(session: SessionData) {
     error: "",
     refresh: vi.fn(async () => undefined),
   };
-  mocks.useResource.mockImplementation((url: string) => url.split("?")[0].endsWith("/leaderboard") ? mocks.standingsResource : mocks.sessionResource);
+  mocks.useResource.mockImplementation((url: string | null) => url?.split("?")[0].endsWith("/leaderboard") ? mocks.standingsResource : mocks.sessionResource);
   mocks.useAction.mockImplementation((refresh: () => Promise<unknown>) => ({
     busy: false,
     error: "",

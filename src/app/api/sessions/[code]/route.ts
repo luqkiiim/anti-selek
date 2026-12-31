@@ -512,6 +512,7 @@ async function getSessionRoute(
     viewerCanRename:
       !globalView && !isQuickAccess && sessionData.status === SessionStatus.WAITING &&
       (session.user.isAdmin || hostClubContext?.canOperate === true),
+    viewerCanManageFees: !globalView && !isQuickAccess && hostClubContext?.canOperate === true,
     viewerCanEditDetails:
       !globalView && !isQuickAccess && sessionData.status !== SessionStatus.COMPLETED &&
       (session.user.isAdmin || hostClubContext?.canOperate === true),

@@ -55,6 +55,7 @@ export interface NormalizedGuestConfig {
 }
 
 export interface ParsedCreateSessionRequest {
+  fees?: import("@/lib/sessionFees").FeeCosts;
   details?: import("@/lib/sessionDetails").SessionDetails;
   collaborationVersion: number;
   schedulingMode: "FREE_PLAY" | "LINEUP";

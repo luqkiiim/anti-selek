@@ -88,7 +88,7 @@ test("host saves booking details and copies a read-only session message without 
   await expect(page.getByLabel("Ends", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Individual court times", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Court 1 starts", { exact: true })).toHaveCount(0);
-  await page.getByLabel("Fee", { exact: true }).fill("RM20 per person");
+  await page.getByLabel("Public fee note", { exact: true }).fill("RM20 per person");
   await page.getByLabel("Notes", { exact: true }).fill("Bring your own racket.\nArrive 10 minutes early.");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: "test-results/session-details-320.png", fullPage: true });

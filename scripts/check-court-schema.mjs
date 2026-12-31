@@ -27,8 +27,14 @@ export async function assertDeployedCourtSchema(env = process.env, connect = cre
     if (!["requestedMatchType", "refreshToken"].every(name => queueSchema.rows.some(column => column.name === name))) {
       throw new Error("Queued doubles migration is pending");
     }
+    const fees = await client.execute('PRAGMA table_info("SessionFees")');
+    const preferences = await client.execute('PRAGMA table_info("FeePreferences")');
+    if (!["sessionId", "billJson", "revision"].every(name => fees.rows.some(column => column.name === name)) ||
+        !["userId", "defaultsJson", "instructions", "qrImage"].every(name => preferences.rows.some(column => column.name === name))) {
+      throw new Error("Session fees migration is pending");
+    }
   } catch {
-    throw new Error("Deployment held: verify the required Court, Session, and QueuedMatch migrations through the separately approved database release procedure. Builds never apply migrations.");
+    throw new Error("Deployment held: verify the required Court, Session, QueuedMatch and session fees migrations through the separately approved database release procedure. Builds never apply migrations.");
   } finally {
     client?.close();
   }

@@ -66,6 +66,7 @@ import { LiveSessionStandings } from "./LiveSessionStandings";
 import { deriveLiveSessionPlayerStats } from "./deriveLiveSessionStandings";
 import { SessionGuide } from "./SessionGuide";
 import { SessionHint, type Hint } from "./SessionHints";
+import { SessionFees } from "./fees/SessionFees";
 import { SessionFinishView } from "./SessionFinishView";
 import { SessionStandbyView } from "./SessionStandbyView";
 import { sessionFinishHighlights } from "./sessionFinishHighlights";
@@ -1325,6 +1326,7 @@ export default function LiveSession({
       finishControlAction,
     );
   }
+  const fees = s?.viewerCanManageFees && !globalClubId ? <SessionFees session={s} /> : null;
   const collaborationPanel = s && collaborationEnabled && (
     <ClubCollaboration session={s} data={collaboration.data} error={collaboration.error} onChanged={refresh} onManagePlayers={() => setPlayerManagement({ screen: s.status === "WAITING" ? "players" : "roster" })} onReset={() => setSheet("reset")} />
   );
@@ -1381,6 +1383,7 @@ export default function LiveSession({
             <>
               {standings.data ? (
                 <SessionFinishView
+                  fees={fees}
                   sessionType={s.type}
                   sessionSettings={s}
                   players={finalPlayers}
@@ -1408,6 +1411,7 @@ export default function LiveSession({
             </>
           ) : s?.status === "WAITING" ? (
             <SessionStandbyView
+              fees={fees}
               session={s}
               canManage={canManage}
               canManagePlayers={canManageRoster}
@@ -1669,6 +1673,7 @@ export default function LiveSession({
                   : hint(tab, canManageRoster && s.players.some(mayManagePlayer) ? "players" : participant ? "self" : undefined)}
               </RosterTransition>
               {canManageRoster && <button className="primary full" onClick={() => setPlayerManagement({ screen: "roster" })}><Plus size={18} />Add players</button>}
+              {fees}
               <RosterTransition>
                 {activePlayers.length > 0 && (
                   <div key="active" className="roster session-roster">

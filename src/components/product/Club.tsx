@@ -31,7 +31,9 @@ import type {
   PlayerProfileSessionSummary,
   PlayerProfileMatchHistoryEntry,
 } from "@/lib/profileStats";
-import { api, useAction } from "./api";
+import { api, useAction, useResource } from "./api";
+import { rm, type FeeSummary } from "@/lib/sessionFees";
+import feeStyles from "./fees/fees.module.css";
 import {
   ErrorText, Sheet,
 } from "./Primitives";
@@ -175,6 +177,10 @@ export default function Club({
         new Date(right.endedAt || right.createdAt).getTime() -
         new Date(left.endedAt || left.createdAt).getTime(),
     );
+  const hostAccess = canManage && (data?.club.role === "ADMIN" || data?.club.role === "STAFF");
+  const feeSummaries = useResource<Record<string, FeeSummary>>(
+    page === "sessions" && hostAccess && completedSessions.length ? `/api/clubs/${encodeURIComponent(club.id)}/fees` : null,
+  );
   const visiblePastSessionCount = pastSessionPagination.visibleCount;
   const recent = profile.data?.recentSessions?.find(r=>sessions.some(s=>s.id===r.id&&s.status==="COMPLETED"));
   const displayedRecap = onRoute && page === "recap" ? profile.data?.recentSessions?.find(r => r.code === route.searchParams.get("session")) : recap;
@@ -387,22 +393,36 @@ export default function Club({
                   <span className="past-sessions-count">{completedSessions.length}</span>
                 </div>
                 <div className="past-sessions-list">
-                  {completedSessions.slice(0, visiblePastSessionCount).map((s) => (
-                    <button
-                      className="recent-card"
-                      key={s.id}
-                      onClick={() => openSession(s.code)}
-                    >
-                      <CalendarBlank size={22} />
-                      <span>
-                        <strong>{s.name}</strong>
-                        <small>
-                          {formatProfileDate(s.endedAt || s.createdAt)}
-                        </small>
-                      </span>
-                      <CaretRight size={18} />
-                    </button>
-                  ))}
+                  {completedSessions.slice(0, visiblePastSessionCount).map((s) => {
+                    const summary = feeSummaries.data?.[s.code];
+                    const card = (
+                      <button
+                        className="recent-card"
+                        key={s.id}
+                        onClick={() => openSession(s.code)}
+                      >
+                        <CalendarBlank size={22} />
+                        <span>
+                          <strong>{s.name}</strong>
+                          <small>
+                            {formatProfileDate(s.endedAt || s.createdAt)}
+                          </small>
+                        </span>
+                        <CaretRight size={18} />
+                      </button>
+                    );
+                    if (!summary || !onRoute) return card;
+                    const settled = summary.finalised && !summary.unpaid;
+                    return <div className={feeStyles.pastCard} key={s.id}>
+                      {card}
+                      <button className={feeStyles.past} data-settled={settled}
+                        onClick={() => onRoute(sessionHref(s.code) + "#fees")}>
+                        <strong>{settled ? "✓ All paid" : (summary.finalised ? "" : "Estimated · ") +
+                          (summary.unpaid ? summary.unpaid + " unpaid · " + rm(summary.due) : "Session fees")}</strong>
+                        <CaretRight size={16} />
+                      </button>
+                    </div>;
+                  })}
                 </div>
                 {completedSessions.length === 0 && (
                   <p className="muted">No completed sessions yet.</p>
@@ -469,7 +489,7 @@ export default function Club({
               </button>
             </>
           )}
-          {data && page === "setup" && canManage && <SessionSetup clubId={club.id} members={data.clubMembers} canSavePlayers={canAdmin} onMemberSaved={savedPlayer} onCreated={openSession} />}
+          {data && page === "setup" && canManage && <SessionSetup canManageFees={hostAccess} clubId={club.id} members={data.clubMembers} canSavePlayers={canAdmin} onMemberSaved={savedPlayer} onCreated={openSession} />}
       </>}</Pager>
       {!["setup", "recap"].includes(page) && (
         <MainNav active={page} onNavigate={navigateMainPage} readOnly={readOnly} />

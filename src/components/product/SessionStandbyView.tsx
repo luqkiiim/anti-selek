@@ -15,6 +15,7 @@ import { SessionDetailsSummary } from "@/components/session/SessionDetailsSummar
 import { Share2 } from "lucide-react";
 
 export interface SessionStandbyViewProps {
+  fees?: React.ReactNode;
   session: SessionData;
   canManage: boolean;
   canManagePlayers?: boolean;
@@ -40,6 +41,7 @@ function includesProfileMember(
 
 export function SessionStandbyView({
   session,
+  fees,
   canManage,
   canManagePlayers = canManage,
   startBlocked = false,
@@ -138,6 +140,7 @@ export function SessionStandbyView({
           ) : null}
         </div>
 
+        {fees}
         {players.length > 0 ? (
           <ul className={styles.playerList}>
             {players.map((player) => {

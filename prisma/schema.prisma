@@ -9,6 +9,7 @@ datasource db {
 }
 
 model User {
+  feePreferences      FeePreferences?
   id                  String    @id @default(cuid())
   email               String    @unique
   passwordHash        String
@@ -239,6 +240,7 @@ model ClubAccess {
 }
 
 model Session {
+  fees                       SessionFees?
   achievementEligibilityJson String    @default("{}")
   id                         String    @id @default(cuid())
   code                       String    @unique
@@ -881,4 +883,21 @@ model ClubPlayerOwnershipEvent {
   @@unique([clubMemberId, newOwnershipRevision])
   @@index([clubId, playerId, createdAt])
   @@index([previousOwnerUserId, clubId])
+}
+
+// One versioned bill per session. Financial roster and payment history survive
+// SessionPlayer removal and remain private from the ordinary session payload.
+model SessionFees {
+  sessionId String @id
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  revision  Int @default(1)
+  billJson  String
+}
+
+model FeePreferences {
+  userId       String @id
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultsJson String @default("{}")
+  instructions String @default("")
+  qrImage      String?
 }

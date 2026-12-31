@@ -127,6 +127,7 @@ export interface ClubUser {
 
 export interface SessionData {
   details?: import("@/lib/sessionDetails").SessionDetails;
+  viewerCanManageFees?: boolean;
   viewerCanEditDetails?: boolean;
   id: string;
   code: string;

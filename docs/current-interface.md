@@ -23,6 +23,14 @@ Club home starts with the live session, otherwise the first waiting session, oth
 
 `/community/...` compatibility routes use the same controllers. `normalizeProductHref` replaces older `tools` bookmarks and tab names (`host`, `tournaments`, `leaderboard`, `members`, `claims`) with current destinations. No parameter selects another renderer. Old practice parameters open regular screens. Existing test records stay outside the club’s Sessions list. API aliases remain supported.
 
+## Session fees
+
+Active host-club organisers can enable **Session fees** in setup, open it below **Manage players** while waiting, or use **Players → Session fees** below **Add players** during play. The results screen has the same button below the podium. In **Sessions → Past sessions**, the payment row opens the completed session with `#fees`. The session card itself still opens results.
+
+Fees can start after play ends. Finalising locks the split independently of finishing the session. Reopening uses the current roster and keeps recorded payments. A player who leaves with a payment remains in the calculator. Use **Split between** to exclude no-shows or identify the host who paid upfront. Tap a player's name to correct the total received, check payment history or waive a balance.
+
+The public fee note stays separate. **Share session** optionally substitutes the calculated amount in the invitation. **Share payment details** uses the signed-in organiser's own instructions and QR. Only **Copy unpaid list** includes outstanding names with balances.
+
 ## Session refresh
 
 Use **Refresh** on a session or its match history to see the latest changes. The time beside it shows the last successful check. The app checks on entry, when returning to the screen, and after a save. Only interclub organizers and players coordinating a score approval get a 30-second check while their session screen is visible.

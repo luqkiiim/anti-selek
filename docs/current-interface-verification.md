@@ -27,3 +27,9 @@ The complete historical E2E suite was not rerun; focused replacement journeys an
 No schema changes or database migrations are introduced. Local verification uses isolated SQLite fixtures. Nothing has been pushed or deployed, and no production data was changed. Review and merge authorization, deployment, a brief live-flow check and fresh runtime-log review remain release steps. Any independently pending database migration still follows the separate database release policy; a build does not apply it.
 
 See [Current interface](current-interface.md) for the canonical route map, capability checklist, screenshots and short user test script.
+
+## Session fees
+
+Verified the working tree based on `1682e024a5dae8b162a3d56132c8f6e41dd71a3c` using isolated local SQLite fixtures. The mobile Chromium journey in `e2e/session-fees.spec.ts` exercises setup, the waiting session, the existing Players tab, results and the past-session shortcut on the real club and session routes. It covers an early payment, a stale write, fee corrections, exclusions, a host contribution, share previews and regular member access denial. No payments or messages were sent.
+
+The additive migration `20261223000000_session_fees` creates a versioned bill per session and separate per-account preferences. Neither record is included in ordinary session responses. The hosted build check only reads the schema. Production migration, deployment and cutover remain held for the separately reviewed and approved release.

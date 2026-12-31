@@ -8,6 +8,7 @@ import { MixedSide } from "@/types/enums";
 import { Avatar, Sheet, ErrorText } from "./Primitives";
 import { api, useAction } from "./api";
 import "./session-setup.css";
+import { SetupFees, readCosts } from "./fees/CostFields";
 import { PlayerSearchEmpty } from "./PlayerSearchEmpty";
 import { NewSessionPlayerForm } from "./NewSessionPlayerForm";
 import { SessionDetailsForm, sessionDetailsDraft, sessionDetailsFromDraft } from "@/components/session/SessionDetailsForm";
@@ -26,7 +27,7 @@ function Toggle({ title, hint, checked, onChange }: { title: string; hint?: stri
   return <label className="setup-toggle"><span><strong>{title}</strong>{hint && <small>{hint}</small>}</span><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} /><span className="setup-switch" aria-hidden="true" /></label>;
 }
 
-export function SessionSetup({ clubId, members: initialMembers, onCreated, canSavePlayers = false, onMemberSaved }: { clubId: string; members: ClubPageMember[]; onCreated: (code: string) => void; canSavePlayers?: boolean; onMemberSaved?: (member: ClubPageMember) => void }) {
+export function SessionSetup({ canManageFees = false, clubId, members: initialMembers, onCreated, canSavePlayers = false, onMemberSaved }: { canManageFees?: boolean; clubId: string; members: ClubPageMember[]; onCreated: (code: string) => void; canSavePlayers?: boolean; onMemberSaved?: (member: ClubPageMember) => void }) {
   const [addedMembers, setAddedMembers] = useState<ClubPageMember[]>([]);
   const rosterMembers = [...new Map([...initialMembers, ...addedMembers].map(member => [member.id, member])).values()];
   const [playerNotice, setPlayerNotice] = useState("");
@@ -161,11 +162,12 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
     if (useGroups && (competitive < 2 || count - competitive < 2)) return "Assign at least two players to each group.";
     return "";
   }
-  function prepare() {
+  function prepare(form: HTMLFormElement) {
     setAttempted(true);
     if (validateSetup()) return;
     void action.run(async () => {
       const created = await api<{ code: string }>("/api/sessions", "POST", {
+        ...(form.querySelector(":checked[name=enableFees]") ? { fees: readCosts(form) } : {}),
         details: sessionDetailsFromDraft(details, Array.from({ length: courts }, (_, index) => index + 1)),
         name: name.trim(), clubId, courtCount: courts, scoringType: "POINTS", matchmakingStyle: selectedStyle,
         balanceMetric: isClubPlay ? "RATING" : metric, pairingMode: useMixed ? "MIXED" : "OPEN", collabFormat: partner ? collabFormat : "FREE_PLAY",
@@ -178,7 +180,7 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
     });
   }
   return <section className="session-setup" aria-label="Session setup" onChange={() => { if (action.error) action.setError(""); }}>
-    <form onSubmit={e => { e.preventDefault(); prepare(); }} onInvalidCapture={event => {
+    <form onSubmit={e => { e.preventDefault(); prepare(e.currentTarget); }} onInvalidCapture={event => {
       const details = event.target instanceof HTMLElement && event.target.closest("details");
       if (details) details.open = true;
     }}>
@@ -224,6 +226,7 @@ export function SessionSetup({ clubId, members: initialMembers, onCreated, canSa
           <Toggle title="Prepare the next game" hint="Automatically keep the next match queued." checked={autoQueue} onChange={setAutoQueue} />
 
         </div></details>}
+        {canManageFees && <SetupFees />}
         <SessionDetailsForm value={details} onChange={setDetails} courtNumbers={Array.from({ length: courts }, (_, index) => index + 1)} showTimeZone={false} />
       </fieldset>
       <div className="setup-submit"><ErrorText error={(attempted && validateSetup()) || action.error} /><button className="primary full" type="submit" disabled={action.busy}>{action.busy ? "Preparing…" : "Prepare session"}<CaretRight size={18} /></button></div>

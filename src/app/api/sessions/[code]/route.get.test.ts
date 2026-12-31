@@ -56,6 +56,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 vi.mock("./queue-match/shared", () => ({
+  getRequestedMatchType: () => null,
   tryRebuildQueuedMatchForSessionId: mocks.tryRebuildQueuedMatchForSessionId,
 }));
 
@@ -242,7 +243,7 @@ describe("session route GET", () => {
       params: Promise.resolve({ code: "ABC123" }),
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ viewerCanRename: canRename, viewerCanEditDetails: canEditDetails });
+    expect(await response.json()).toMatchObject({ viewerCanRename: canRename, viewerCanEditDetails: canEditDetails, viewerCanManageFees: role !== "MEMBER" });
   });
 
   it("includes avatarUrl in players, live match participants, and queued match participants", async () => {
@@ -435,7 +436,7 @@ describe("session route GET", () => {
     mocks.getSessionOperatorMembership.mockResolvedValue({ role: "OWNER" });
     const response = await GET(new Request("http://localhost/api/sessions/ABC123?view=global&clubId=community-1&recoverDeferredQueue=1"), { params: Promise.resolve({ code: "ABC123" }) });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ readOnly: true, viewerClubRole: null, viewerPlayerId: null, selectedSelf: null, eligibleProfiles: [], viewerCanParticipate: false, viewerCanScore: false, viewerCanManage: false, viewerCanRename: false, viewerCanUseAdminSessionControls: false, viewerCanDelete: false, viewerCanRollback: false });
+    expect(await response.json()).toMatchObject({ readOnly: true, viewerClubRole: null, viewerPlayerId: null, selectedSelf: null, eligibleProfiles: [], viewerCanParticipate: false, viewerCanScore: false, viewerCanManage: false, viewerCanManageFees: false, viewerCanRename: false, viewerCanUseAdminSessionControls: false, viewerCanDelete: false, viewerCanRollback: false });
     expect(mocks.getSessionMembership).not.toHaveBeenCalled();
     expect(mocks.getSessionAdminMembership).not.toHaveBeenCalled();
     expect(mocks.getSessionOperatorMembership).not.toHaveBeenCalled();

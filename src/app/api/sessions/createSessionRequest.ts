@@ -1,3 +1,4 @@
+import { costsSchema } from "@/lib/sessionFeesServer";
 import { parseSessionDetails, SessionDetailsError } from "@/lib/sessionDetails";
 import {
   defaultPartnerPreferenceForGender,
@@ -49,6 +50,7 @@ import {
 } from "@/lib/clubContractAliases";
 
 interface CreateSessionBody {
+  fees?: unknown;
   details?: unknown;
   collaborationVersion?: unknown;
   schedulingMode?: unknown;
@@ -444,6 +446,8 @@ export function parseCreateSessionRequest(
   }
   const legacyMode = getLegacySessionModeForSettings(settings);
 
+  const fees = costsSchema.optional().safeParse(bodyRecord.fees);
+  if (!fees.success) throw new SessionRouteError("Check the session fees.", 400);
   let details;
   if (bodyRecord.details !== undefined) {
     try { details = parseSessionDetails(bodyRecord.details, Array.from({ length: courtCount as number }, (_, index) => index + 1)); }
@@ -454,6 +458,7 @@ export function parseCreateSessionRequest(
   }
   return {
     ...(details ? { details } : {}),
+    ...(fees.data ? { fees: fees.data } : {}),
     collaborationVersion,
     schedulingMode: schedulingMode as "FREE_PLAY" | "LINEUP",
     scoringFormat: scoringFormat as "SINGLE_GAME" | "BEST_OF_THREE",

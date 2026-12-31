@@ -67,6 +67,7 @@ export interface SessionFinishViewProps {
   sharePreparationFailed?: boolean;
   imageError?: string;
   /** Optional content such as the interclub scoreboard. */
+  fees?: ReactNode;
   children?: ReactNode;
   /** Animate once when the just-completed session first opens. */
   celebrate?: boolean;
@@ -151,6 +152,7 @@ export function SessionFinishView({
   imageError,
   sharingResults = false,
   sharePreparationFailed = false,
+  fees,
   children,
   celebrate = false,
   sessionDate,
@@ -303,6 +305,7 @@ export function SessionFinishView({
         <p className={styles.noGames}>No completed games yet.</p>
       ) : null}
 
+      {fees}
       {(onShareResults || onViewHistory) && (
         <div className={styles.actions}>
           {onShareResults && (

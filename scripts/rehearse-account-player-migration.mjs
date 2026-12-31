@@ -39,6 +39,12 @@ function writeReport(filename, value, productionRehearsal) {
 
 async function main() {
   const args = process.argv.slice(2);
+  if (args[0] === "--source" && args[1] === "production" && args[2] === "--session-fees-release") {
+    const { runSessionFeesRelease, reportReleaseError } = await import("./run-session-fees-release.mjs");
+    if (args.length !== 5) throw new Error("Supply the session fees release commit and attempt name");
+    await runSessionFeesRelease("rehearse", args[3], args[4]).catch(reportReleaseError);
+    return;
+  }
   if (args[0] === "--source" && args[1] === "production" && args[2] === "--queued-doubles-release") {
     const { runQueuedDoublesRelease, reportReleaseError } = await import("./run-queued-doubles-release.mjs");
     if (args.length !== 5) throw new Error("Supply the queued doubles release commit and attempt name");
