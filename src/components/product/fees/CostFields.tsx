@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { CaretRight, Plus, Trash } from "@phosphor-icons/react";
-import { type FeeCosts, initialCosts } from "@/lib/sessionFees";
+import { type FeeCosts, initialCosts, SHUTTLES_PER_TUBE } from "@/lib/sessionFees";
 import { useResource } from "../api";
 import styles from "./fees.module.css";
 
@@ -14,7 +14,7 @@ export function readCosts(form: HTMLFormElement): FeeCosts {
     court: sen(data.get("courtFee")),
     price: sen(data.get("shuttleFee")),
     perTube: data.get("unit") === "tube",
-    tubeSize: Number(data.get("tubeSize") ?? 12),
+    tubeSize: SHUTTLES_PER_TUBE,
     used: Number(data.get("shuttles")),
     rounding: rounding === "custom" ? "custom" : (Number(rounding) as 0 | 50 | 100),
     custom: sen(data.get("customFee")),
@@ -96,20 +96,7 @@ export function CostFields({ costs, setup = false }: { costs: FeeCosts; setup?: 
           <input name="shuttleFee" {...money} defaultValue={costs.price / 100 || ""} />
         </label>
       </div>
-      {tube && (
-        <label>
-          Shuttles per tube
-          <input
-            type="number"
-            inputMode="numeric"
-            name="tubeSize"
-            required
-            min={1}
-            max={100}
-            defaultValue={costs.tubeSize}
-          />
-        </label>
-      )}
+      {tube && <small className={styles.tubeNote}>{SHUTTLES_PER_TUBE} shuttles per tube</small>}
       {!setup && (
         <label>
           Shuttles used

@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import {
   calculateFees,
   initialCosts,
+  SHUTTLES_PER_TUBE,
   type Bill,
   type FeeCosts,
   type FeeSnapshot,
@@ -20,7 +21,7 @@ export const costsSchema = z
     price: amount,
     used: shuttleCount,
     perTube: z.boolean(),
-    tubeSize: z.int().min(1).max(100),
+    tubeSize: z.literal(SHUTTLES_PER_TUBE).default(SHUTTLES_PER_TUBE),
     rounding: z.union([z.literal(0), z.literal(50), z.literal(100), z.literal("custom")]),
     custom: amount,
     extras: z
@@ -52,7 +53,7 @@ export function feeSnapshot(
   const bill: Bill = record
     ? JSON.parse(record.billJson)
     : {
-        costs: { ...initialCosts, ...JSON.parse(defaultsJson ?? "{}") },
+        costs: { ...initialCosts, ...JSON.parse(defaultsJson ?? "{}"), tubeSize: SHUTTLES_PER_TUBE },
         players: [],
         hostId: null,
         finalised: false,
@@ -120,8 +121,8 @@ export function changeBill(bill: Bill, change: FeeChange): Bill {
 }
 
 export async function rememberCosts(tx: Prisma.TransactionClient, userId: string, costs: FeeCosts) {
-  const { price, perTube, tubeSize, rounding, custom } = costs;
-  const defaultsJson = JSON.stringify({ price, perTube, tubeSize, rounding, custom });
+  const { price, perTube, rounding, custom } = costs;
+  const defaultsJson = JSON.stringify({ price, perTube, rounding, custom });
   await tx.feePreferences.upsert({
     where: { userId },
     create: { userId, defaultsJson },

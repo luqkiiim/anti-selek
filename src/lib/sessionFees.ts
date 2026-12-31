@@ -1,4 +1,6 @@
 // All amounts are integer sen. Keep the full tube price until the total is known.
+export const SHUTTLES_PER_TUBE = 12;
+
 export type FeeCosts = {
   court: number;
   price: number;
@@ -13,7 +15,7 @@ export const initialCosts: FeeCosts = {
   court: 0,
   price: 0,
   perTube: false,
-  tubeSize: 12,
+  tubeSize: SHUTTLES_PER_TUBE,
   used: 0,
   rounding: 100,
   custom: 0,

@@ -92,7 +92,11 @@ function FeeDialog({
   const data = resource.data;
   const bill = data?.bill;
   const totals = bill && calculateFees(bill);
-  const row = totals?.rows.find((p) => p.id === player);
+  const paymentRows = totals?.rows ?? [];
+  if (bill?.finalised) {
+    paymentRows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+  }
+  const row = paymentRows.find((p) => p.id === player);
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -230,7 +234,9 @@ function FeeDialog({
                     </button>
                     {manual ? (
                       <input
+                        className={styles.quantity}
                         aria-label="Shuttle count"
+                        onFocus={(e) => e.currentTarget.select()}
                         type="number"
                         inputMode="numeric"
                         min={0}
@@ -249,7 +255,7 @@ function FeeDialog({
                         }}
                       />
                     ) : (
-                      <button aria-label="Edit shuttle count" onClick={() => setManual(true)}>
+                      <button className={styles.quantity} aria-label="Edit shuttle count" onClick={() => setManual(true)}>
                         {bill.costs.used}
                       </button>
                     )}
@@ -302,13 +308,12 @@ function FeeDialog({
                     </button>
                   ))}
                 </div>
-                {totals.rows
+                {paymentRows
                   .filter(
                     (p) =>
                       filter === "All" ||
                       (!p.host && !p.excluded && (filter === "Paid" ? !p.due && totals.share > 0 : p.due > 0)),
                   )
-                  .sort((a, b) => (bill.finalised ? Number(!!b.due) - Number(!!a.due) : 0))
                   .map((p) => (
                     <PaymentRow
                       key={p.id}
@@ -322,7 +327,7 @@ function FeeDialog({
                       }}
                     />
                   ))}
-                {(!totals.rows.length ||
+                {(!paymentRows.length ||
                   (filter === "Unpaid" && !totals.unpaid) ||
                   (filter === "Paid" && (!totals.share || totals.unpaid === totals.payable))) && (
                   <p>No players to show</p>
@@ -338,7 +343,7 @@ function FeeDialog({
                   onClick={() =>
                     void action.run(async () => {
                       await navigator.clipboard.writeText(
-                        totals.rows
+                        paymentRows
                           .filter((p) => p.due)
                           .map((p) => p.name + " · " + rm(p.due))
                           .join("\n"),
