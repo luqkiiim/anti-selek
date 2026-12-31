@@ -31,6 +31,8 @@ Choose **Calculate expenses** to split costs or **Fixed fee** to set a price per
 
 Fees can start after play ends. Finalising locks the split independently of finishing the session. Reopening uses the current roster and keeps recorded payments. A player who leaves with a payment remains in the calculator. Use **Split between** or **Included players** to exclude no-shows or identify the host who paid upfront. Tap a player's name to correct the total received, check payment history or waive a balance.
 
+Before finalisation, **Record early payment** opens the player list and payment details. The main screen shows the amount collected. Finalising brings the alphabetical list and **All**, **Unpaid** and **Paid** filters onto the main screen.
+
 The public fee note stays separate. **Share session** optionally substitutes the calculated amount in the invitation. **Share payment details** uses the signed-in organiser's own instructions and QR. Only **Copy unpaid list** includes outstanding names with balances.
 
 ## Session refresh

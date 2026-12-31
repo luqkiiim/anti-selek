@@ -18,7 +18,7 @@ import { CostFields, readCosts } from "./CostFields";
 import { FeeShare } from "./FeeShare";
 import styles from "./fees.module.css";
 
-type Page = "main" | "edit" | "split" | "share" | "payment" | "reopen";
+type Page = "main" | "edit" | "split" | "share" | "early" | "payment" | "reopen";
 type Totals = ReturnType<typeof calculateFees>;
 type Row = Totals["rows"][number];
 type Save = (change: FeeChange) => void;
@@ -94,7 +94,7 @@ function FeeDialog({
   const bill = data?.bill;
   const totals = bill && calculateFees(bill);
   const paymentRows = totals?.rows ?? [];
-  if (bill?.finalised) {
+  if (bill?.finalised || page === "early") {
     paymentRows.sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }),
     );
@@ -107,15 +107,17 @@ function FeeDialog({
   }, []);
   function go(next: Page) {
     setPage(next);
+    if (next === "early") setFilter("All");
     action.setError("");
     setCopied(false);
     setManual(false);
     if (dialog.current) dialog.current.scrollTop = 0;
   }
+  const parentPage = !bill?.finalised && (page === "payment" || page === "share") ? "early" : "main";
   function back() {
     if (action.busy) return;
     if (page === "main") close();
-    else go("main");
+    else go(parentPage);
   }
   function refresh() {
     void action.run(resource.refresh, () => go("main"));
@@ -131,13 +133,15 @@ function FeeDialog({
       resource.update(() => updated);
       setCopied(false);
       if (change.type === "finalise" || change.type === "reopen") setFilter("All");
-      if (page !== "main" || change.type === "finalise" || change.type === "costs") go("main");
+      if (page === "early") return;
+      if (page !== "main" || change.type === "finalise" || change.type === "costs") go(parentPage);
     });
   };
   const editingFees = page === "edit" || (page === "main" && data?.revision === 0);
   const title = {
     main: "Session fees",
     edit: "Edit fees",
+    early: "Early payments",
     split: totals?.fixed ? "Included players" : "Split fees",
     payment: row?.name || "Payment",
     reopen: "Reopen fees?",
@@ -206,6 +210,7 @@ function FeeDialog({
                       totals.count +
                       (totals.count === 1 ? " player" : " players")}
                 </span>
+                {!bill.finalised && totals.received > 0 && <small>{rm(totals.received)} collected</small>}
                 {bill.finalised && (
                   <progress
                     value={totals.expected ? totals.expected - totals.due : 1}
@@ -307,8 +312,16 @@ function FeeDialog({
                   >
                     Finalise fees
                   </button>
+                  <button className="text-button full" onClick={() => go("early")}>
+                    <Plus size={18} />
+                    Record early payment
+                  </button>
                 </>
               )}
+            </>
+          )}
+          {(page === "early" || (page === "main" && bill.finalised)) && (
+            <>
               <div className={styles.collection}>
                 <div className={styles.line}>
                   <h3>Payments</h3>
@@ -322,13 +335,15 @@ function FeeDialog({
                   </small>
                 )}
                 {totals.excess > 0 && <small>{rm(totals.excess)} extra received</small>}
-                <div className={styles.tabs}>
-                  {["All", "Unpaid", "Paid"].map((f) => (
-                    <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                      {f}
-                    </button>
-                  ))}
-                </div>
+                {bill.finalised && (
+                  <div className={styles.tabs}>
+                    {["All", "Unpaid", "Paid"].map((f) => (
+                      <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {paymentRows
                   .filter(
                     (p) =>
@@ -360,7 +375,7 @@ function FeeDialog({
                 <ShareNetwork size={19} />
                 Share payment details
               </button>
-              {totals.unpaid > 0 && (
+              {bill.finalised && totals.unpaid > 0 && (
                 <button
                   className="text-button full"
                   onClick={() =>
