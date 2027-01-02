@@ -78,7 +78,7 @@ describe("Club Play selection", () => {
     const together = { team1: ["p0", "p11"], team2: ["p1", "p2"] } satisfies LadderDoublesPartition;
     function credit(history: SocialHistoryMatch[], ratings = entry) {
       const rotation = buildClubPlayRotation(players, players, history, buildClubPlayCompatibilityScorer(players), 1);
-      return buildClubPlayExperience(players, players, history, rotation, ratings)
+      return buildClubPlayExperience(players, players, rotation, SessionMode.MIXICANO, ratings)
         .playUpCredit([...together.team1, ...together.team2]);
     }
     expect(credit([ordinary])).toBe(0);
@@ -89,13 +89,46 @@ describe("Club Play selection", () => {
     expect(credit([ordinary, together])).toBe(0);
   });
 
+  it.each([PlayerGender.FEMALE, PlayerGender.MALE])(
+    "spaces same-gender games for a %s minority only with Mixed on", (gender) => {
+      const other = gender === PlayerGender.FEMALE ? PlayerGender.MALE : PlayerGender.FEMALE;
+      const players = roster(Array(10).fill(1000));
+      players.forEach((p, i) => { p.gender = i < 4 ? gender : other; });
+      const own: SocialHistoryMatch = { team1: ["p0", "p1"], team2: ["p2", "p3"] };
+      const mixed: SocialHistoryMatch[] = [
+        { team1: ["p0", "p4"], team2: ["p1", "p5"] },
+        { team1: ["p2", "p6"], team2: ["p3", "p7"] },
+      ];
+      function cost(history: SocialHistoryMatch[], mode: SessionMode, size = 10) {
+        const active = players.slice(0, size);
+        // Load newest first to check that spacing follows the player's actual start order.
+        const games = history.map((game, i) => ({ ...game, createdAt: new Date(i) })).reverse();
+        const rotation = buildClubPlayRotation(active, active, games, buildClubPlayCompatibilityScorer(active, mode), 1);
+        return buildClubPlayExperience(active, active, rotation, mode)
+          .scoreCourt(0, [...own.team1, ...own.team2], 0, 1);
+      }
+      const on = SessionMode.MIXICANO, off = SessionMode.MEXICANO;
+      const spaced = [own, ...mixed, ...mixed, ...mixed];
+      const consecutive = [...mixed, ...mixed, ...mixed, own];
+      expect(cost(consecutive, on)).toBeGreaterThan(cost(spaced, on));
+      expect(cost(consecutive, off)).toBe(cost(spaced, off));
+      expect(cost(consecutive, on, 8)).toBe(cost(spaced, on, 8));
+
+      // A second game in five stays at the target. A third pushes past it
+      // even if the immediately preceding game was mixed.
+      const frequent = [own, ...mixed, own, ...mixed];
+      expect(cost(spaced, on)).toBe(cost(spaced, off));
+      expect(cost(frequent, on)).toBeGreaterThan(cost(frequent, off));
+    },
+  );
+
   it("discourages a fourth meeting as opponents without counting games as partners", () => {
     const players = roster(Array(4).fill(1000));
     const game = { team1: ["p0", "p1"], team2: ["p2", "p3"] } satisfies LadderDoublesPartition;
     const swap = { team1: ["p0", "p2"], team2: ["p1", "p3"] } satisfies LadderDoublesPartition;
     const history = [game, game, game];
     const rotation = buildClubPlayRotation(players, players, history, buildClubPlayCompatibilityScorer(players), 1);
-    const experience = buildClubPlayExperience(players, players, history, rotation);
+    const experience = buildClubPlayExperience(players, players, rotation, SessionMode.MIXICANO);
     expect(experience.opponentCost(swap)).toBeLessThan(experience.opponentCost(game));
   });
 
@@ -456,8 +489,10 @@ describe("Club Play selection", () => {
   }
 
   it("shares 30 staggered games while making room for close men's games and sixth turns at the lowest rating", () => {
-    const sessions = Array.from({ length: 12 }, (_, index) => playStaggeredSession(index + 1));
-    expect(sessions.filter((s) => s.lowestStarts === 6).length).toBeGreaterThanOrEqual(6);
-    expect(sessions.reduce((sum, s) => sum + s.closeMens, 0)).toBeGreaterThanOrEqual(sessions.length);
-  });
+    const sessions = Array.from({ length: 36 }, (_, index) => playStaggeredSession(index + 1));
+    expect(sessions.filter((s) => s.lowestStarts === 6).length).toBeGreaterThanOrEqual(sessions.length / 2);
+    // Count sessions with a close game so repeats in one draw cannot hide
+    // the strongest player missing out in another.
+    expect(sessions.filter((s) => s.closeMens > 0).length).toBeGreaterThanOrEqual(2 * sessions.length / 3);
+  }, 15_000);
 });

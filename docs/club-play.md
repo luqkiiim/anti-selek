@@ -20,6 +20,8 @@ Single courts, batches larger than three courts, more than 30 available players 
 
 With Mixed on or off, Club Play gives smaller groups more chances to play same-gender doubles. The preference grows when someone has played fewer than about a third of their games that way and eases off when they have played more. With five women, two women's doubles games must share at least three players. Club Play discounts those unavoidable repeats. There is no quota, and Open still allows any pairing. Stored match-type targets are for reporting only.
 
+With Mixed on, Club Play also tries to space out same-gender doubles for players whose gender makes up less than half the active roster. It gives those games less preference when the player just played one or when another would take them above 40% of their starts. This applies equally to men and women. In six games, the aim is two or three same-gender games per player in the smaller group. Court availability, queued lineups, turn limits and team balance can change that number.
+
 After a player's second start, Club Play gives some preference to sharing a court with a stronger player than they have met so far. A partner and an opponent both count. The stronger player must also be near the top of the active roster. The preference is small on a closely rated roster and fades for a stronger player who has already played well below their level twice.
 
 This preference uses each player's rating before their first completed game in the session, falling back to their current rating when no record exists. Team balance always uses current ratings. Playing up remains optional and cannot override the turn limit, team balance rules or Mixed pairing rules.

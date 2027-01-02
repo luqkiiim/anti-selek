@@ -1,5 +1,4 @@
-import { PlayerGender } from "@/types/enums";
-import type { SocialHistoryMatch } from "../v3/types";
+import { PlayerGender, SessionMode } from "@/types/enums";
 import type { buildClubPlayRotation } from "./clubPlayRotation";
 import type { LadderDoublesPartition, MatchmakerLadderPlayer } from "./types";
 
@@ -10,8 +9,8 @@ const fraction = (value: number) => Math.max(0, Math.min(1, value));
 export function buildClubPlayExperience(
   players: readonly MatchmakerLadderPlayer[],
   roster: readonly MatchmakerLadderPlayer[],
-  history: readonly SocialHistoryMatch[],
   rotation: Rotation,
+  sessionMode: SessionMode,
   entryRatings?: ReadonlyMap<string, number>,
 ) {
   const gender = new Map(players.map(p => [p.userId, p.gender]));
@@ -35,13 +34,21 @@ export function buildClubPlayExperience(
   }
 
   const ownGames = new Map<string, number>();
+  const lastWasOwn = new Set<string>();
   const playedDown = new Map<string, number>();
-  for (const game of history) {
+  // Use each player's most recent start, even when courts finish out of order.
+  // Pairing-side overrides do not change who played same-gender doubles.
+  for (const game of rotation.starts) {
     const ids = [...game.team1, ...game.team2];
     const own = sameGender(ids);
     const low = Math.min(...ids.filter(id => entry.has(id)).map(rating));
     for (const id of ids) {
-      if (own) ownGames.set(id, (ownGames.get(id) ?? 0) + 1);
+      if (own) {
+        ownGames.set(id, (ownGames.get(id) ?? 0) + 1);
+        lastWasOwn.add(id);
+      } else {
+        lastWasOwn.delete(id);
+      }
       if (deviation && entry.has(id) && rating(id) - low >= 2 * deviation) {
         playedDown.set(id, (playedDown.get(id) ?? 0) + 1);
       }
@@ -59,8 +66,14 @@ export function buildClubPlayExperience(
     }
     const share = sizes.get(p.gender)! / roster.length;
     const own = ownGames.get(id) ?? 0;
+    // Include the proposed game when checking the 40% target. Turn limits
+    // and balance still take priority over both variety preferences.
+    const excess = Math.max(0, own + 1 - 0.4 * (past.length + 1));
+    const minorityCost = sessionMode === SessionMode.MIXICANO && share < 0.5
+      ? 3 * excess + (lastWasOwn.has(id) ? 2 : 0)
+      : 0;
     return [id, {
-      best, own,
+      best, own, minorityCost,
       ramp: past.length < 2 ? 0 : Math.min(1, 0.3 + past.length * 0.175),
       composition: 3 * ((1 - share) ** 2 * ((past.length + 1) / 3 - own)),
     }];
@@ -88,6 +101,7 @@ export function buildClubPlayExperience(
     }
     if (sameGender(ids)) {
       for (const id of ids) score -= preferences.get(id)!.composition;
+      for (const id of ids) score += preferences.get(id)!.minorityCost;
       if (ids.some(id => preferences.get(id)!.own > 0)) {
         // Two groups of four from N people share at least 8-N players.
         const overlap = Math.max(0, 8 - sizes.get(gender.get(ids[0]))!);
