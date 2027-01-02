@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { withLegacySportingAliases } from "@/lib/sportingIdentity";
 import { getSessionModeLabel } from "@/lib/sessionModeLabels";
 import type { SideSpecificCourtCreateType } from "@/lib/courtCreate";
-import { clearedClubPlayPartitions, clubPlayUndoEvents } from "@/lib/matchmaking/clubPlayPersistence";
+import { clearedClubPlayPartitions, clubPlayUndoEvents, getClubPlayEntryRatings } from "@/lib/matchmaking/clubPlayPersistence";
 import { CLUB_PLAY_BREAK, clubPlayBreaksByPlayer, type ClubPlayBreak } from "@/lib/matchmaking/clubPlayBreaks";
 import { getEffectiveSessionType } from "@/lib/sessionSettings";
 import { SessionMode, SessionType } from "@/types/enums";
@@ -57,15 +57,22 @@ async function loadMatchmakingSession(where: { code: string } | { id: string }) 
   const session = await prisma.session.findUnique({ where, include: sessionRecordInclude });
   if (!session) return null;
   const { collaborationEvents, ...record } = session;
-  const players = await withSessionProfileRatings(prisma, session, session.players);
+  const clubPlay = getEffectiveSessionType(session) === SessionType.CLUB_PLAY;
+  const [players, entryRatings] = await Promise.all([
+    withSessionProfileRatings(prisma, session, session.players),
+    clubPlay ? getClubPlayEntryRatings(prisma, session) : undefined,
+  ]);
   const seats: (typeof players[number] & { restBreaks?: ClubPlayBreak[] })[] = players;
   let clubPlayClears: string[] = [];
-  if (getEffectiveSessionType(session) === SessionType.CLUB_PLAY && collaborationEvents?.length) {
+  if (clubPlay && collaborationEvents?.length) {
     clubPlayClears = clearedClubPlayPartitions(collaborationEvents);
     const breaks = clubPlayBreaksByPlayer(collaborationEvents);
     for (const seat of seats) seat.restBreaks = breaks.get(seat.playerId);
   }
-  return withLegacySportingAliases({ ...record, players: seats, ...(clubPlayClears.length ? { clubPlayClears } : {}) });
+  return {
+    ...withLegacySportingAliases({ ...record, players: seats, ...(clubPlayClears.length ? { clubPlayClears } : {}) }),
+    ...(entryRatings ? { clubPlayEntryRatings: entryRatings } : {}),
+  };
 }
 
 export function loadSessionRecord(code: string) {

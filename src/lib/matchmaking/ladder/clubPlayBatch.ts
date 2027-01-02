@@ -8,11 +8,42 @@ interface ScoredCourt<T> {
 // cannot finish, the selector can still fill the courts in order.
 const MAX_VISITS = 5_000_000;
 
+// The selector has already checked all legal splits. Use the same quartets
+// to see if the four or eight people left over can finish their turns.
+export function buildClubPlayLookahead(
+  due: number, remainingSeats: 4 | 8, legal: ReadonlySet<number>,
+) {
+  const memo = new Map<number, boolean>();
+  return (used: number) => {
+    const left = due ^ used;
+    if (remainingSeats === 4) return legal.has(left);
+    const known = memo.get(left);
+    if (known !== undefined) return known;
+    // Fix the first player, then try the 35 triples from the other seven.
+    const first = left & -left;
+    let possible = false;
+    search: for (let a = left ^ first; a; a &= a - 1) {
+      for (let b = a & (a - 1); b; b &= b - 1) {
+        for (let c = b & (b - 1); c; c &= c - 1) {
+          const one = first | (a & -a) | (b & -b) | (c & -c);
+          if (legal.has(one) && legal.has(left ^ one)) {
+            possible = true;
+            break search;
+          }
+        }
+      }
+    }
+    memo.set(left, possible);
+    return possible;
+  };
+}
+
 export function chooseClubPlayBatch<T extends { projectedStarts: number }>(
   courts: ScoredCourt<T>[],
   limits: number[],
   canSeat: (limit: number, seats: number) => boolean,
   interrupted: (visits: number) => boolean,
+  leavesBalancedTurns?: (used: number) => boolean,
 ): T[] | null {
   courts.sort((a, b) => a.score - b.score);
   const caps = [...limits];
@@ -48,6 +79,7 @@ export function chooseClubPlayBatch<T extends { projectedStarts: number }>(
         if (total + (end - index) * score + lowerBound[end] >= bestScore) break;
         if (mask & used) continue;
         if (index === count - 1) {
+          if (leavesBalancedTurns && !leavesBalancedTurns(used | mask)) continue;
           bestScore = total + score;
           solution = [...path, candidate];
           break;
@@ -66,6 +98,11 @@ export function chooseClubPlayBatch<T extends { projectedStarts: number }>(
   const ceiling = caps[count - 1] + 1;
   while (true) {
     solve();
+    // Never relax a start limit just to improve a future match.
+    if (!solution && !stopped && leavesBalancedTurns) {
+      leavesBalancedTurns = undefined;
+      solve();
+    }
     if (stopped) return null;
     if (solution) return solution;
     if (caps[0] >= ceiling) return null;

@@ -1193,6 +1193,7 @@ function selectClubPlayBatch({
     const result = findBestClubPlayBatchSelection(players, {
       courtCount, sessionMode, history, respectPlayerRest: sessionData.respectPlayerRest, sessionSeed: sessionData.id,
       clearedPartitionKeys: sessionData.clubPlayClears,
+      entryRatings: sessionData.clubPlayEntryRatings,
       lockedPlayerIds, searchBudget, selectionContext, requiredPartitionKey, excludedPartitionKey,
       excludedQuartetKeys: excludedQuartetKey ? new Set([excludedQuartetKey]) : undefined,
     });

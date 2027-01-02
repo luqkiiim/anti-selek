@@ -5,6 +5,7 @@ import type { SocialHistoryMatch } from "../v3/types";
 import { getExactPartitionKey } from "../v3/rematch";
 import { buildClubPlayCompatibilityScorer } from "./clubPlayCompatibility";
 import { buildClubPlayDistributionTargets, parseClubPlayDistributionSnapshot } from "./clubPlayDistribution";
+import { buildClubPlayExperience } from "./clubPlayExperience";
 import { buildClubPlayRotation } from "./clubPlayRotation";
 import { findBestClubPlayBatchSelection } from "./clubPlaySelection";
 import type { LadderDoublesPartition, MatchmakerLadderPlayer } from "./types";
@@ -50,17 +51,52 @@ describe("Club Play selection", () => {
     expect(result.selection?.maxBalanceGap).toBe(0);
   });
 
-  it("reconsiders the best single court when it would strand an unbalanced third court", () => {
+  it("leaves a balanced third court whether courts open together or separately", () => {
     const players = roster([630, 650, 670, 730, 750, 840, 880, 1100, 1150, 1200, 1220, 1290]);
-    const single = findBestClubPlayBatchSelection(players, { courtCount: 1 }).selection!.selections[0];
-    // Taking these four leaves 1200 with a partner of at least 630 against
-    // opponents of at most 880 and 840. Even the best split is 55 points off.
-    expect(single.players.map((p) => p.strength).sort((a, b) => a - b)).toEqual([1100, 1150, 1220, 1290]);
+    // Starting 1100, 1150, 1220 and 1290 together would strand 1200 with
+    // a minimum gap of 55. Check the actual remaining courts instead.
+    for (const courtCount of [1, 2]) {
+      const first = findBestClubPlayBatchSelection(players, { courtCount }).selection!;
+      const busy = first.selections.flatMap(court => court.ids);
+      const remaining = players.filter(p => !busy.includes(p.userId));
+      const next = findBestClubPlayBatchSelection(remaining, { courtCount: 3 - courtCount }).selection!;
+      expect(Math.max(first.maxBalanceGap, next.maxBalanceGap)).toBeLessThanOrEqual(50);
+      expect([...busy, ...next.selections.flatMap(court => court.ids)].sort()).toEqual(players.map(p => p.userId).sort());
+    }
 
     const batch = findBestClubPlayBatchSelection(players, { courtCount: 3 }).selection!;
     expect(batch.maxBalanceGap).toBeLessThanOrEqual(50);
     expect(batch.selections.flatMap((court) => court.ids).sort()).toEqual(players.map((p) => p.userId).sort());
     expect(batch.selections.map((court) => court.clubPlayDiagnostics?.clubPlayOrder)).toEqual([0, 1, 2]);
+  });
+
+  it("rewards a new play-up opportunity using entry ratings and eases off for frequent play-downs", () => {
+    const players = roster(Array(12).fill(1000));
+    const entry = new Map([["p11", 1300]]);
+    const ordinary = { team1: ["p0", "p1"], team2: ["p2", "p3"] } satisfies LadderDoublesPartition;
+    const other = { team1: ["p11", "p4"], team2: ["p5", "p6"] } satisfies LadderDoublesPartition;
+    const together = { team1: ["p0", "p11"], team2: ["p1", "p2"] } satisfies LadderDoublesPartition;
+    function credit(history: SocialHistoryMatch[], ratings = entry) {
+      const rotation = buildClubPlayRotation(players, players, history, buildClubPlayCompatibilityScorer(players), 1);
+      return buildClubPlayExperience(players, players, history, rotation, ratings)
+        .playUpCredit([...together.team1, ...together.team2]);
+    }
+    expect(credit([ordinary])).toBe(0);
+    const fresh = credit([ordinary, ordinary]);
+    expect(fresh).toBeGreaterThan(0);
+    expect(credit([ordinary, ordinary], new Map())).toBe(0);
+    expect(credit([ordinary, ordinary, other, other])).toBeCloseTo(fresh / 2);
+    expect(credit([ordinary, together])).toBe(0);
+  });
+
+  it("discourages a fourth meeting as opponents without counting games as partners", () => {
+    const players = roster(Array(4).fill(1000));
+    const game = { team1: ["p0", "p1"], team2: ["p2", "p3"] } satisfies LadderDoublesPartition;
+    const swap = { team1: ["p0", "p2"], team2: ["p1", "p3"] } satisfies LadderDoublesPartition;
+    const history = [game, game, game];
+    const rotation = buildClubPlayRotation(players, players, history, buildClubPlayCompatibilityScorer(players), 1);
+    const experience = buildClubPlayExperience(players, players, history, rotation);
+    expect(experience.opponentCost(swap)).toBeLessThan(experience.opponentCost(game));
   });
 
   it("protects both courts' turns when a late player and a returning player rejoin at the median", () => {

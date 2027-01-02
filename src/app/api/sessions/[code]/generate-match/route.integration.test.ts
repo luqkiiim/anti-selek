@@ -560,6 +560,26 @@ describe("Club Play assignments", () => {
     return { sessionId, code, clubId, courtIds, playerIds };
   }
 
+  it("loads each player's first pre-game rating even when the court lineup changes", async () => {
+    const { loadSessionRecordById } = await import("./shared");
+    const { sessionId, clubId, courtIds, playerIds } = await setup(Array(5).fill(0));
+    const [a, b, c, d, late] = playerIds;
+    // Insert in reverse completion order. The second game matters for the
+    // newcomer, but its rating for a returning player must not replace the first.
+    for (const [time, partner, beforeElo] of [[2, late, 1020], [1, b, 1000]] as const) {
+      const match = await prisma.match.create({ data: {
+        sessionId, courtId: courtIds[0], status: MatchStatus.COMPLETED, completedAt: new Date(time * 1000),
+        team1Player1Id: a, team1Player2Id: partner, team2Player1Id: c, team2Player2Id: d,
+      } });
+      await prisma.matchEloAdjustment.createMany({ data: [
+        { matchId: match.id, clubId, playerId: a, beforeElo, delta: 20, afterElo: beforeElo + 20 },
+        { matchId: match.id, clubId, playerId: partner, beforeElo: 930, delta: 20, afterElo: 950 },
+      ] });
+    }
+    const session = await loadSessionRecordById(sessionId);
+    expect(session?.clubPlayEntryRatings).toEqual(new Map([[a, 1000], [b, 930], [late, 930]]));
+  });
+
   it.each(["Clear court", "Clear all courts"])("redraws tied Club Play partners after %s", async (scope) => {
     const { sessionId, code, courtIds, playerIds } = await setup([0, 0, 0, 0], SessionMode.MIXICANO);
     const { POST: clearAll } = await import("../courts/clear/route");

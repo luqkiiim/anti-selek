@@ -13,7 +13,16 @@ Single courts, batches larger than three courts, more than 30 available players 
 3. Divide the active roster's total effective starts plus four by the active player count and round up. Normally no selected player can exceed that number after the game starts. If every balanced option exceeds it, use the smallest achievable limit. Players on court count toward the average but cannot be picked twice.
 4. Prefer players who have played less, waited through more completed games or repeatedly fallen behind the session average. Someone with few comfortable options gets extra consideration when one appears. A draw based on the session ID varies who goes first. When team splits for the same four players tie for the best score, the draw also decides who partners with whom. Retrying an unchanged request keeps the teams stable.
 5. Compare raw ratings across all four players, including in mixed games. A large step up costs more than the same step down. Cap the skill penalty at 36 so extreme ratings cannot overwhelm waiting priority. Close same-side and Open games receive a bonus of up to 5.5 points. Mixed games carry a cost of 3 points per court and 0.6 per player. This preference fades as the four ratings spread out, and the extra preference over mixed games scales down when the whole active roster spans fewer than 320 points.
-6. Discourage exact rematches and repeated partners. The penalty for sharing a court again is smaller when the other three players average near a player's rating. Repeating the same type of doubles or the same difficulty becomes less attractive. There are no individual game-type quotas or scheduled play-up games. Stored match-type targets are for reporting only.
+6. Discourage exact rematches and repeated partners. Prefer new courtmates more as the session progresses, with less weight on introductions when the court spans 180 to 300 rating points and none above that. Facing someone for the fourth time or more carries an extra penalty. Games as partners do not count as meetings across the net.
+7. When everyone due for another turn is available and needs just one game, check whether the four or eight players left after the draw could still form balanced, legal games. Prefer a draw that leaves those options open. This check applies to single courts and joint searches without host locks. It never reserves players or grants extra starts just to improve the next game.
+
+## Variety and playing up
+
+With Mixed on or off, Club Play gives smaller groups more chances to play same-gender doubles. The preference grows when someone has played fewer than about a third of their games that way and eases off when they have played more. With five women, two women's doubles games must share at least three players. Club Play discounts those unavoidable repeats. There is no quota, and Open still allows any pairing. Stored match-type targets are for reporting only.
+
+After a player's second start, Club Play gives some preference to sharing a court with a stronger player than they have met so far. A partner and an opponent both count. The stronger player must also be near the top of the active roster. The preference is small on a closely rated roster and fades for a stronger player who has already played well below their level twice.
+
+This preference uses each player's rating before their first completed game in the session, falling back to their current rating when no record exists. Team balance always uses current ratings. Playing up remains optional and cannot override the turn limit, team balance rules or Mixed pairing rules.
 
 ## Waiting turns
 
@@ -36,4 +45,4 @@ You can enter scores quickly to test the rotation. Keep the order of finishes, c
 
 On three courts, 30 doubles games provide 120 places. With 21 players, an even rotation gives 15 players six games and six players five games. Game lengths, availability, host choices and legal team combinations can change that split.
 
-See [the benchmark](club-play-benchmark.md) for simulation conditions and limitations. The selector lives in `src/lib/matchmaking/ladder/clubPlaySelection.ts`, with rating comparisons in `clubPlayCompatibility.ts` and session history in `clubPlayRotation.ts`.
+See [the benchmark](club-play-benchmark.md) for simulation conditions and limitations. The selector lives in `src/lib/matchmaking/ladder/clubPlaySelection.ts`, with rating comparisons in `clubPlayCompatibility.ts`, session history in `clubPlayRotation.ts` and variety and play-up preferences in `clubPlayExperience.ts`.

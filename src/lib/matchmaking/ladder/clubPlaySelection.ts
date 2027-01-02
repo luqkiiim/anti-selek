@@ -1,8 +1,9 @@
 import { MixedSide, SessionBalanceMetric, SessionMode } from "@/types/enums";
 import { getExactPartitionKey } from "../v3/rematch";
 import { getDoublesPartitions, hasLegalEffectiveMixedSides } from "./balance";
-import { chooseClubPlayBatch } from "./clubPlayBatch";
+import { buildClubPlayLookahead, chooseClubPlayBatch } from "./clubPlayBatch";
 import { buildClubPlayCompatibilityScorer } from "./clubPlayCompatibility";
+import { buildClubPlayExperience } from "./clubPlayExperience";
 import { buildClubPlayDistributionTargets, type ClubPlayDistributionSnapshot } from "./clubPlayDistribution";
 import { buildClubPlayRotation } from "./clubPlayRotation";
 import { buildActivePlayers } from "./fairness";
@@ -33,6 +34,7 @@ export type ClubPlaySelectionOptions<T extends MatchmakerLadderPlayer> = Pick<Le
   requiredPartitionKey?: string;
   sessionMode?: SessionMode;
   sessionSeed?: string | number;
+  entryRatings?: ReadonlyMap<string, number>;
   clearedPartitionKeys?: readonly string[];
 };
 
@@ -67,9 +69,11 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
   const ratings = new Map(players.map((p) => [p.userId, p.strength]));
   const teamRating = ([a, b]: [string, string]) => (ratings.get(a)! + ratings.get(b)!) / 2;
   const roster = players.filter((p) => !p.isPaused && (!mixed || side(p.userId)));
-  if (!Number.isInteger(courtCount) || courtCount < 1 || roster.some((p) => !Number.isFinite(p.strength))) return empty();
+  if (!Number.isInteger(courtCount) || courtCount < 1 || roster.length < 4 * courtCount ||
+      roster.some((p) => !Number.isFinite(p.strength))) return empty();
   const rotation = buildClubPlayRotation(players, roster, options.history ?? [], skill,
     options.sessionSeed ?? 0, options.clearedPartitionKeys?.length);
+  const experience = buildClubPlayExperience(players, roster, options.history ?? [], rotation, options.entryRatings);
   // Never-cleared splits come first, then the least recently cleared.
   const cleared = new Map(options.clearedPartitionKeys?.map((key, i) => [key, i + 1]));
   const lastClear = (split: LadderDoublesPartition) => cleared.size ? cleared.get(getExactPartitionKey(split)) ?? 0 : 0;
@@ -164,7 +168,9 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
     if (!Number.isFinite(minimumStarts)) return empty();
     // Bound the highest projected start count, relaxing only as far as
     // necessary to seat four eligible players on a balanced court.
-    const fairShare = Math.ceil((rotation.totalStarts() + 4) / roster.length);
+    const starts = rotation.totalStarts();
+    const fairShare = Math.ceil((starts + 4) / roster.length);
+    const encounterWeight = Math.min(1, (starts / (4 * roster.length)) ** 2);
     const maxStarts = selectionContext?.maxStarts ?? Math.max(fairShare, minimumStarts);
     const priority = new Map(available.map((p) => [p.userId,
       rotation.priority(p, options.respectPlayerRest !== false) + 0.65 * Math.log1p(supply.get(p.userId) ?? 0)]));
@@ -173,17 +179,47 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
     const joint = index === 0 && courtCount >= 2 && courtCount <= 3 && available.length <= 30 &&
       !locked.size && !selectionContext && bestBalanceGap <= NORMAL_BALANCE_GAP;
     const caps = joint ? Array.from({ length: courtCount }, (_, i) =>
-      Math.ceil((rotation.totalStarts() + 4 * (i + 1)) / roster.length)) : [];
-    const bits = new Map(joint ? available.map((p, i) => [p.userId, 1 << i] as const) : []);
+      Math.ceil((starts + 4 * (i + 1)) / roster.length)) : [];
+    // Only look ahead when everyone who needs another turn is available
+    // and needs exactly one. Do not reserve anyone or predict future scores.
+    const left = roster.length * fairShare - starts - 4 * courtCount;
+    const due = available.filter(p => p.effectiveMatchCount === fairShare - 1);
+    const look = (joint || courtCount === 1) && (left === 4 || left === 8) &&
+      !locked.size && !selectionContext && bestBalanceGap <= NORMAL_BALANCE_GAP &&
+      due.length === 4 * courtCount + left && roster.every(p => {
+        const count = rotation.turn(p.userId).count;
+        return count === fairShare || count === fairShare - 1;
+      });
+    const masked = joint ? available : look ? due : [];
+    const bits = new Map(masked.map((p, i) => [p.userId, 1 << i]));
+    const maskOf = (ids: readonly string[]) => ids.reduce((mask, id) => mask | bits.get(id)!, 0);
+    let leavesBalancedTurns: ((used: number) => boolean) | undefined;
+    if (look) {
+      const legal = new Set<number>();
+      for (const candidate of candidates) {
+        if (candidate.gap <= NORMAL_BALANCE_GAP && candidate.projectedStarts <= fairShare) {
+          legal.add(maskOf(candidate.ids));
+        }
+      }
+      leavesBalancedTurns = buildClubPlayLookahead(maskOf(due.map(p => p.userId)), left, legal);
+    }
     const groups = new Map<number, { mask: number; score: number; candidate: Candidate<Player> }>();
     const scoreLimit = joint ? Math.max(maxStarts, caps[courtCount - 1] + 1) : maxStarts;
     let best: Candidate<Player> | undefined;
     let lowest = Infinity;
+    let bestWithNext: Candidate<Player> | undefined;
+    let lowestWithNext = Infinity;
     for (const [i, candidate] of candidates.entries()) {
       if (i % 64 === 0 && expired()) return empty(true);
       if (candidate.gap > allowedBalanceGap || candidate.projectedStarts > scoreLimit) continue;
       const { partition, ids, skill: { fit, matchType, loads, courtCost } } = candidate;
       let score = Math.min(MAX_SKILL_COST, 1.5 * fit) + balanceCost(candidate.gap) + courtCost;
+      // Load is the other three players' mean minus this player's rating,
+      // so its range is 4/3 of the rating range.
+      const spread = 0.75 * (Math.max(...loads) - Math.min(...loads));
+      score = experience.scoreCourt(score, ids, spread, encounterWeight);
+      score += experience.opponentCost(partition);
+      score -= experience.playUpCredit(ids);
       if (rotation.seen.has(getExactPartitionKey(partition))) score += 2;
       // Sum in roster order so rounding cannot break a tie between splits.
       for (const [k, id] of ids.entries()) {
@@ -192,13 +228,19 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
         score += priority.get(id)! + rotation.variety(id, partner, ids, matchType, loads[k]);
       }
       if (candidate.projectedStarts <= maxStarts && score < lowest) { best = candidate; lowest = score; }
+      if (!joint && leavesBalancedTurns && candidate.projectedStarts <= maxStarts &&
+          score < lowestWithNext && leavesBalancedTurns(maskOf(ids))) {
+        bestWithNext = candidate;
+        lowestWithNext = score;
+      }
       if (joint) {
         // Other courts only depend on who is seated, so keep the best split.
-        const mask = ids.reduce((value, id) => value | bits.get(id)!, 0);
+        const mask = maskOf(ids);
         if (score < (groups.get(mask)?.score ?? Infinity)) groups.set(mask, { mask, score, candidate });
       }
     }
     if (expired()) return empty(true);
+    best = bestWithNext ?? best;
     if (!best) return empty();
     if (joint) {
       const branchLimit = options.searchLimits?.maxBranches ?? Infinity;
@@ -208,7 +250,7 @@ export function findBestClubPlayBatchSelection<T extends MatchmakerLadderPlayer>
         (visits) => {
           exhausted = branches + visits > branchLimit || (visits % 1024 === 0 && !!expired());
           return exhausted;
-        });
+        }, leavesBalancedTurns);
       if (exhausted || expired()) return empty(true);
       if (batch) {
         // Retain the same per-court admission checks and diagnostics as a

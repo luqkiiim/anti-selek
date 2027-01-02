@@ -48,7 +48,46 @@ type Commitment = {
   courtId?: string;
   matchmakingReasonJson: string | null;
   isAutomatic?: boolean;
+  scoreRevision?: number;
 };
+
+// Only the play-up preference uses these ratings. Read the first result per
+// player, including manual games, without loading the entire rating ledger.
+export async function getClubPlayEntryRatings(
+  db: Prisma.TransactionClient,
+  session: {
+    clubId?: string | null;
+    ratingPolicyVersion?: number;
+    matches: readonly Commitment[];
+    players: readonly { playerId: string; profileClubId?: string | null; isGuest?: boolean }[];
+  },
+) {
+  const first = new Map<string, string>();
+  const completed = session.matches.filter(m => m.status === MatchStatus.COMPLETED)
+    .sort((a, b) => (a.completedAt ?? a.createdAt).getTime() - (b.completedAt ?? b.createdAt).getTime()
+      || a.id.localeCompare(b.id));
+  for (const m of completed) {
+    for (const id of [m.team1Player1Id, m.team1Player2Id, m.team2Player1Id, m.team2Player2Id]) {
+      if (!first.has(id)) first.set(id, m.id);
+    }
+  }
+  const entry = new Map<string, number>();
+  if (!first.size) return entry;
+  const clubs = new Map(session.players.map(p => [p.playerId,
+    p.isGuest ? null : session.ratingPolicyVersion === 2 ? p.profileClubId : session.clubId]));
+  const rows = await db.matchEloAdjustment.findMany({
+    where: { matchId: { in: [...new Set(first.values())] } },
+    select: { matchId: true, playerId: true, clubId: true, beforeElo: true },
+  });
+  for (const row of rows) {
+    const club = clubs.get(row.playerId);
+    if (first.get(row.playerId) === row.matchId && (!club || club === row.clubId)) {
+      entry.set(row.playerId, row.beforeElo);
+    }
+  }
+  return entry;
+}
+
 type DecisionSource = Parameters<typeof getSessionSettings>[0] & {
   clubPlayClears?: readonly string[];
   respectPlayerRest?: boolean;
@@ -72,12 +111,12 @@ type DecisionSource = Parameters<typeof getSessionSettings>[0] & {
 function commitmentKey(match: Commitment) {
   return [match.id, match.team1Player1Id, match.team1Player2Id, match.team2Player1Id, match.team2Player2Id,
     match.createdAt, match.updatedAt ?? null, match.completedAt ?? null, match.status ?? null, match.courtId ?? null,
-    match.matchmakingReasonJson, match.isAutomatic ?? null];
+    match.matchmakingReasonJson, match.isAutomatic ?? null, match.scoreRevision ?? null];
 }
 
 export function getClubPlayDecisionBasis(session: DecisionSource, ratings: ReadonlyMap<string, number>) {
   const roster = session.players.map((seat) => JSON.stringify([
-    seat.playerId, getEffectiveMixedSide(seat), seat.isPaused, seat.matchesPlayed, seat.matchmakingMatchesCredit ?? 0,
+    seat.playerId, seat.gender, getEffectiveMixedSide(seat), seat.isPaused, seat.matchesPlayed, seat.matchmakingMatchesCredit ?? 0,
     seat.joinedAt ?? null, seat.ladderEntryAt ?? null, seat.arrivalPriorityAt ?? null, seat.availableSince ?? null, seat.skipNextMatchAt ?? null, ratings.get(seat.playerId),
   ])).sort();
   const matches = session.matches.filter((match) => commitmentStatuses.some((status) => status === match.status))
